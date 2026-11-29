@@ -18,7 +18,7 @@ import { dateMoyenne } from "@/lib/formats";
    (R0, R1, R2) sont deux informations distinctes. Le badge ne dit que l'étape ;
    le statut est dit à côté du nom. Un prospect encore en R-1 le
    lit tel quel. */
-const ETAPES: Record<string, string> = { r_moins_1: "R-1", r0: "R0", r1: "R1" };
+const ETAPES: Record<string, string> = { r_moins_1: "R-1", r0: "R0", r1: "R1", r2: "R2", r_sign: "Rsign" };
 
 export function libelleParcours(etape: string | null, statut: string | null): string {
   if (statut === "client") return "Client";
@@ -81,7 +81,7 @@ export function BadgesPilotageCgp({ personneId }: { personneId: string }) {
     <div className="flex flex-wrap items-center gap-2" data-testid="badges-cgp">
       {/* Le statut Lead / Prospect / Client est déjà dit à côté du nom : le badge n'ajoute que l'étape et le rendez-vous. */}
       {parcours.data && (!sansEtape(parcours.data.statut) || parcours.data.date_prochain_rdv) && (
-        <Note texte="Étape du parcours de prospection (R-1, R0, R1) et date du prochain rendez-vous. Visible du conseiller seulement.">
+        <Note texte="Étape du parcours de prospection (R-1, R0, R1, R2, Rsign) et date du prochain rendez-vous. Visible du conseiller seulement.">
           <span tabIndex={0} className="marque-badge marque-badge-info text-xs" data-testid="badge-parcours">
             {sansEtape(parcours.data.statut) ? "" : libelleParcours(parcours.data.etape, parcours.data.statut)}
             {parcours.data.date_prochain_rdv && `${sansEtape(parcours.data.statut) ? "" : " · "}RDV ${dateMoyenne(parcours.data.date_prochain_rdv)}`}

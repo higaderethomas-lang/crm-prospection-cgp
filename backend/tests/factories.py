@@ -12,6 +12,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session as SessionSql
 
 from app.models.activite import AppelLead, Interaction, RendezVous
+from app.models.conformite_cabinet import Assureur
 from app.models.crm import FichePatrimoniale, Foyer, ImportLot, Opportunite, Personne
 from app.models.organisation import Cabinet, Reseau, Utilisateur, UtilisateurCabinet
 from tests.socle import ID_CABINET_DEV, ID_UTILISATEUR_DEV
@@ -474,3 +475,19 @@ def make_der_signe(
     return document
 
 
+
+
+def make_assureur(
+    session: SessionSql,
+    nom: str | None = None,
+    actif: bool = True,
+    perimetre_cabinet: uuid.UUID = ID_CABINET_DEV,
+) -> Assureur:
+    """Un assureur de la liste d'un cabinet (`perimetre_cabinet`, le cabinet
+    de développement par défaut)."""
+    assureur = Assureur(
+        cabinet_id=perimetre_cabinet, nom=nom or f"Assureur {_suffixe()}", actif=actif
+    )
+    session.add(assureur)
+    session.flush()
+    return assureur

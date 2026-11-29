@@ -8,6 +8,7 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { Outlet } from "react-router-dom";
 import { useMoi } from "@/hooks/useMoi";
 import { nomComplet } from "@/lib/noms";
+import { Cloche } from "@/components/Cloche";
 import { SignalPresentationContext } from "@/components/commun/ModePresentation";
 import { FocusCadre } from "@/hooks/useFocusCadre";
 
@@ -43,7 +44,8 @@ export default function AppLayout() {
           <header className="h-14 flex items-center border-b border-[color:var(--verre-bord)] bg-card/55 backdrop-blur-md solide:bg-card solide:backdrop-blur-none px-4 gap-4 shrink-0">
             {!presentation && <SidebarTrigger />}
             <div className="flex-1" />
-            {/* Barre allégée : la loupe et la photo, rien d'autre. Réglages
+            {/* Barre allégée : la loupe, la cloche des alertes (échéances de
+                la conformité du cabinet) et la photo, rien d'autre. Réglages
                 vit au pied du rail ; mot de passe et déconnexion sont dans la
                 page Réglages. */}
             <div className="flex items-center gap-3">
@@ -61,6 +63,7 @@ export default function AppLayout() {
                 </TooltipTrigger>
                 <TooltipContent>Rechercher (Cmd+K)</TooltipContent>
               </Tooltip>
+              {!presentation && <Cloche />}
               {/* La photo du conseiller, et rien quand il n'en a pas. C'est
                   celle de la signature de mail, servie sur `/moi`. */}
               {moiConnecte?.photo_url && (

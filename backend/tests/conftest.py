@@ -56,7 +56,9 @@ app.include_router(routes_retirees.router, prefix="/api/v1", dependencies=AUTHEN
 # ne doit jamais pouvoir armer un client réel.
 from app.config import reglages  # noqa: E402
 
-for _champ in ("google_client_id", "google_client_secret", "google_redirect_uri"):
+for _champ in (
+    "google_client_id", "google_client_secret", "google_redirect_uri", "mistral_api_key",
+):
     setattr(reglages, _champ, None)
 
 
@@ -98,6 +100,41 @@ def debit_repart_de_zero():
     debit.vider()
     yield
     debit.vider()
+
+
+@pytest.fixture(autouse=True)
+def journal_ia_hors_base(monkeypatch):
+    """La porte de l'IA écrit son journal et lit son coût du jour par une
+    session propre : sous ce garde, le journal va dans une liste (rendue au
+    test), le coût du jour vaut zéro et la mémoire des lectures repart vide,
+    pour qu'une lecture d'un test ne serve pas au suivant. Aucun test
+    n'appelle Mistral en vrai : la clé est nulle (plus haut) et les tests de
+    lecture branchent un `httpx.MockTransport`."""
+    from app.services.ia import journal, memoire
+
+    appels: list = []
+    monkeypatch.setattr(journal, "recepteur", appels.append)
+    monkeypatch.setattr(journal, "cout_du_jour", lambda *_: 0.0)
+    memoire.LECTURES.vider()
+    journal.oublier_le_cout_lu()
+    yield appels
+    memoire.LECTURES.vider()
+    journal.oublier_le_cout_lu()
+
+
+@pytest.fixture(autouse=True)
+def orias_hors_reseau(monkeypatch):
+    """Aucun test n'interroge le vrai registre de l'ORIAS : la validation
+    d'une attestation ORIAS le lit au geste, et une coupure vaut un ORIAS
+    muet (rien n'est bloqué)."""
+    import httpx
+
+    from app.services import registre_orias
+
+    def _coupe(requete):
+        raise httpx.ConnectError("réseau interdit pendant les tests", request=requete)
+
+    monkeypatch.setattr(registre_orias, "TRANSPORT", httpx.MockTransport(_coupe))
 
 
 @pytest.fixture(autouse=True)

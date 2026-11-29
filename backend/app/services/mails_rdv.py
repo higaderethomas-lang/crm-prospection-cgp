@@ -21,7 +21,7 @@ from datetime import date, time
 from app.services.noms import nom_famille, prenom_affiche
 
 # Ancre du lien de dépôt : posée dans les templates qui portent le
-# lien (r0, rappel de veille), remplacée par l'URL au rendu, ligne
+# lien (r0, r_sign, rappel de veille), remplacée par l'URL au rendu, ligne
 # retirée sans trace quand aucun lien n'existe (rappel recréé post-lapin
 # sans lien vivant). Même mécanique que l'ancre du front (mail-rdv.ts).
 ANCRE_LIEN_DEPOT = "{lien_depot}"
@@ -53,7 +53,7 @@ ANCRE_ADRESSE = "{adresse}"
 # Phrases du lien de dépôt : elles servent à ÉCRIRE
 # les corps par défaut (ici) et ceux des relances (services/relances_pieces).
 # Deux formulations : celle des documents à préparer (r0, rappel) et celle
-# des pièces déjà nommées par le corps (mail du lien de dépôt).
+# des pièces déjà nommées par le corps (r_sign, mail du lien de dépôt).
 MARQUEUR_LIEN_DEPOT = "Vous pouvez déposer vos documents en toute sécurité ici : "
 MARQUEUR_LIEN_DEPOT_PIECES = "Vous pouvez les déposer en toute sécurité ici : "
 
@@ -139,6 +139,38 @@ TEMPLATES_CONFIRMATION = {
             "Comme convenu, je vous confirme notre deuxième RDV du {date} à "
             "votre domicile / en visio afin de vous présenter les solutions "
             "adaptées à votre situation et vos objectifs.\n\n"
+            "Je vous souhaite une excellente semaine,\n\n"
+            "Bonne journée à vous,\n\n"
+            "{signature}"
+        ),
+    },
+    "r2": {
+        "objet": "Mise en place des préconisations",
+        "corps": (
+            "{bonjour_prenom}\n\n"
+            "Merci pour notre échange d'aujourd'hui.\n\n"
+            "Comme convenu, je vous confirme notre rendez-vous du {date} à "
+            "votre domicile / en visio, afin de vous présenter la mise en "
+            "place des préconisations validées ensemble.\n\n"
+            "Je vous souhaite une excellente semaine,\n\n"
+            "Bonne journée à vous,\n\n"
+            "{signature}"
+        ),
+    },
+    "r_sign": {
+        "objet": "Souscriptions des contrats",
+        "corps": (
+            "{bonjour_prenom}\n\n"
+            "Merci pour notre échange d'aujourd'hui.\n\n"
+            "Comme convenu, je vous confirme notre rendez-vous du {date} à "
+            "votre domicile, afin de finaliser les souscriptions des "
+            "supports validées ensemble.\n\n"
+            "Pouvez-vous, je vous prie, m'envoyer au plus tard 48h avant "
+            "notre RDV les documents suivants :\n\n"
+            "- Pièce d'identité en cours de validité\n"
+            "- Justificatif de domicile de moins de 3 mois\n"
+            "- RIB sur lequel seront prélevés les versements\n\n"
+            + MARQUEUR_LIEN_DEPOT_PIECES + ANCRE_LIEN_DEPOT + "\n\n"
             "Je vous souhaite une excellente semaine,\n\n"
             "Bonne journée à vous,\n\n"
             "{signature}"

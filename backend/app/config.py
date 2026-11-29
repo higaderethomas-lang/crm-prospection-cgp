@@ -55,10 +55,29 @@ class Reglages(BaseSettings):
     google_client_secret: str | None = None
     google_redirect_uri: str | None = None
 
+    # Clé API Mistral (secret), FACULTATIVE : lecture des pièces de la
+    # conformité du cabinet par IA (OCR puis extraction de champs,
+    # `app/services/mistral_ocr.py`). Vide : la lecture passe en saisie
+    # manuelle et « Vérifier par IA » se dit désactivé. Jamais dans le dépôt,
+    # jamais côté front. Point d'accès européen seul, endpoints sans état.
+    # Avant toute donnée client réelle : un contrat avec le fournisseur qui
+    # couvre le traitement (DPA, Zero Data Retention).
+    mistral_api_key: str | None = None
+    mistral_timeout_s: float = 120.0
+    mistral_max_tentatives: int = 8
+    # Espace minimal entre deux requêtes Mistral (anti-429 proactif, tous
+    # threads du process). 0 = désactivé.
+    mistral_intervalle_min_requetes_s: float = 0.34
+    # Plafond du jour de l'IA, en EUR HT estimés depuis minuit (Paris), par
+    # cabinet (`app/services/ia/plafond.py`) : au-delà, un appel automatique
+    # ne part plus ; le geste d'un utilisateur passe et le journal le dit.
+    # 0 l'éteint.
+    ia_plafond_journalier_eur_ht: float = 10.0
+
     @field_validator(
         "google_client_id", "google_client_secret", "google_redirect_uri",
         "cle_chiffrement_secrets", "logs_dir", "connexion_automatique",
-        mode="before",
+        "mistral_api_key", mode="before",
     )
     @classmethod
     def _vide_vaut_absent(cls, valeur: object) -> object:

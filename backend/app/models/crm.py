@@ -60,7 +60,9 @@ DOMAINE = sa.Enum(
 )
 # Les trois étapes du pipe de prospection : avant le premier rendez-vous,
 # entrée en relation, découverte (bilan).
-ETAPE_OPPORTUNITE = sa.Enum("r_moins_1", "r0", "r1", name="etape_opportunite")
+ETAPE_OPPORTUNITE = sa.Enum(
+    "r_moins_1", "r0", "r1", "r2", "r_sign", name="etape_opportunite"
+)
 
 
 class ImportLot(Base):
@@ -557,7 +559,7 @@ COMMENTAIRE_OPPORTUNITE = (
 
 COMMENTAIRE_ETAPE = (
     "Libellés produit : R-1 Présentation, R0 Entrée en relation, "
-    "R1 Découverte et bilan patrimonial."
+    "R1 Découverte et bilan patrimonial, R2 Stratégie, Rsign Signature."
 )
 
 

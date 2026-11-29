@@ -91,12 +91,14 @@ class TestReferentiel:
 
 class TestPiecesParEtape:
     """R0 apporte l'avis d'imposition, la fiche de paie de décembre et la
-    pièce d'identité ; R1 le justificatif de domicile ; R-1 rien."""
+    pièce d'identité ; R1 le justificatif de domicile ; Rsign les pièces de
+    souscription (RIB, relevé bancaire) ; R-1 et R2 rien."""
 
     def test_le_mapping_par_etape(self) -> None:
         assert PIECES_PAR_ETAPE == {
             "r0": ("avis_imposition", "bulletin_salaire", "piece_identite"),
             "r1": ("justificatif_domicile",),
+            "r_sign": ("piece_identite", "justificatif_domicile", "rib", "releve_bancaire"),
         }
 
     def test_toute_piece_requise_est_demandee_par_une_etape(self) -> None:

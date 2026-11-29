@@ -43,6 +43,8 @@ CHAMPS_ELEMENT = {
     "date_prochain_rdv",
     "heure_prochain_rdv",
     "opportunite_id",
+    # Le business potentiel saisi, agrégé (quatre montants).
+    "potentiel",
     "statut_opportunite",
     "profil",
     "photo_url",

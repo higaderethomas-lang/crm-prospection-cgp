@@ -16,6 +16,7 @@ from sqlalchemy.exc import DataError
 from starlette.requests import ClientDisconnect
 
 from app.admission import AdmissionRequetes
+from app.services.ia.plafond import MarquerLeGeste
 from app.auth import utilisateur_courant
 from app.controle_configuration import journaliser_anomalies_configuration, sante
 from app.debit import compter_debit
@@ -32,8 +33,10 @@ from app.journalisation import (
 from app.routers import (
     adresses,
     agenda,
+    assureurs,
     auth,
     cabinet,
+    conformite_cabinet,
     compte_signature,
     conformite_etapes,
     criblage,
@@ -46,8 +49,10 @@ from app.routers import (
     leads,
     mails,
     mot_de_passe,
+    notifications,
     oauth_google,
     photos,
+    potentiels,
     prospects,
     recherche,
     referentiels,
@@ -187,6 +192,11 @@ async def _erreur_interne_avec_cors(
 # (`app/admission.py`).
 app.add_middleware(AdmissionRequetes)
 
+# Une requête `/api/` d'un utilisateur est un geste : ses appels à l'IA passent
+# au-delà du plafond du jour ; le portail public et les crons, non
+# (`app/services/ia/plafond.py`).
+app.add_middleware(MarquerLeGeste)
+
 # Ajouté après le middleware de 500 et avant le CORS : le journal voit le
 # statut final (500 déjà converti en réponse) et pose request_id avant lui ;
 # les préflights OPTIONS, court-circuités par le CORS externe, ne sont pas
@@ -288,6 +298,7 @@ app.include_router(signature.router_public, prefix="/api/v1", tags=["signature"]
 for routeur, etiquette in (
     (leads.router, "leads"),
     (prospects.router, "prospects"),
+    (potentiels.router, "potentiels"),
     (conformite_etapes.router, "conformite-etapes"),
     (enveloppes_signature.router, "enveloppes-signature"),
     (fiche_patrimoniale.router, "fiche-patrimoniale"),
@@ -311,6 +322,9 @@ for routeur, etiquette in (
     (oauth_google.router, "oauth-google"),
     (adresses.router, "adresses"),
     (cabinet.router, "cabinet"),
+    (conformite_cabinet.router, "conformite-cabinet"),
+    (assureurs.router, "assureurs"),
+    (notifications.router, "notifications"),
 ):
     app.include_router(
         routeur, prefix="/api/v1", tags=[etiquette], dependencies=AUTHENTIFIE

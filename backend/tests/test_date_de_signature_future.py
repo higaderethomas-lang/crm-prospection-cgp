@@ -24,6 +24,7 @@ import pytest
 _APPELANTS = {
     "enveloppes_signature": "confirmer_enveloppe",
     "reglementaire": "confirmer_signature",
+    "prospects": "signer_dossier",
 }
 
 
@@ -121,11 +122,12 @@ def _corps_avec_date_de_signature() -> set[str]:
 def test_tout_corps_portant_une_date_de_signature_est_recense() -> None:
     """LE RECENSEMENT, et c'est lui qui rend un oubli visible.
 
-    Deux schémas de corps portent une `date_signature` reçue du client :
-    `ConfirmerEnveloppeCorps` et `ConfirmerSignatureCorps`, consommés par les
-    routes gardées ci-dessus. Un autre schéma fait échouer ce test, ce qui
+    Trois schémas de corps portent une `date_signature` reçue du client :
+    `ConfirmerEnveloppeCorps`, `ConfirmerSignatureCorps` et `CorpsSignature`
+    (la signature qui sort un dossier du pipe), consommés par les routes
+    gardées ci-dessus. Un autre schéma fait échouer ce test, ce qui
     oblige à dire s'il est gardé ou pourquoi il ne l'est pas."""
-    recenses = {"ConfirmerEnveloppeCorps", "ConfirmerSignatureCorps"}
+    recenses = {"ConfirmerEnveloppeCorps", "ConfirmerSignatureCorps", "CorpsSignature"}
 
     assert _corps_avec_date_de_signature() <= recenses, (
         "schéma non recensé portant une date_signature : "

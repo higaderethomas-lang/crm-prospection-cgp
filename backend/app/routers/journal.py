@@ -63,11 +63,15 @@ LIBELLE_ETAPE = {
     "r_moins_1": "R-1 · Présentation",
     "r0": "R0 · Bilan patrimonial",
     "r1": "R1 · Stratégie d'investissement",
+    "r2": "R2 · Mise en place",
+    "r_sign": "Rsign · Souscription",
 }
 LIBELLE_TYPE_RDV = {
     "presentation": "Présentation",
     "bilan_patrimonial": "Bilan patrimonial",
     "strategie": "Stratégie d'investissement",
+    "allocation": "Mise en place",
+    "signature": "Souscription",
     "appel": "Appel",
     "autre": "Autre rendez-vous",
 }

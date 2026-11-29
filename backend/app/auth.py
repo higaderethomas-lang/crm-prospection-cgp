@@ -30,6 +30,7 @@ from app.config import reglages
 from app.db import SessionDep
 from app.erreurs import ErreurApi
 from app.models.organisation import Cabinet, Reseau, Utilisateur, UtilisateurCabinet
+from app.services.ia import plafond as plafond_ia
 
 ALGORITHME_JETON = "HS256"
 
@@ -123,6 +124,8 @@ def utilisateur_courant(
     requete.state.iat_jeton = iat
     # Lu par JournalRequetesMiddleware (app/journalisation.py).
     requete.state.utilisateur = utilisateur.email
+    # Le plafond du jour de l'IA vaut par cabinet (`services/ia/plafond.py`).
+    plafond_ia.noter_utilisateur(utilisateur.id)
     # Une requête, un périmètre : la garde d'écriture le reposera si elle
     # s'applique (les tests partagent une session entre requêtes).
     session.info.pop(ECRITURE_DU_DOSSIER_EN_COURS, None)

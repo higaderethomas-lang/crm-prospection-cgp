@@ -1,16 +1,21 @@
 # CRM Prospection
 
 Un CRM de prospection pour conseillers en gestion de patrimoine (CGP) : des
-leads jusqu'à l'entrée en relation, avec le bilan patrimonial et la conformité
-client.
+leads jusqu'à la signature, avec le bilan patrimonial, la conformité client et
+la conformité du cabinet.
 
 ## Ce que fait l'application
 
 - **Leads** : import CSV, appels et leur issue, statuts (nouveau, injoignable,
   à rappeler, RDV pris, pas intéressé, hors cible, opposition), pot commun.
-- **Prospects** : trois étapes, R-1 (présentation du cabinet), R0 (entrée en
-  relation) et R1 (découverte et bilan), avec rendez-vous, report, rendez-vous
-  manqué, relance, pause et perte.
+- **Prospects et pipe commercial** : cinq étapes, R-1 (présentation du
+  cabinet), R0 (entrée en relation), R1 (découverte et bilan), R2 (stratégie
+  et mise en place) et Rsign (souscription), en liste ou en kanban (glisser
+  vers l'étape voisine), avec rendez-vous, report, rendez-vous manqué,
+  relance, pause et perte. Le business potentiel (PU, PP, PS) se saisit à la
+  main à chaque étape ; il est exigé pour passer en R2. Après Rsign, le
+  dossier est marqué signé : il sort du pipe et se retrouve par le filtre
+  « Signés » de la liste Prospects.
 - **Fiche prospect** : foyer, bilan patrimonial complet (état civil et famille,
   patrimoine personnel et professionnel, revenus, fiscalité, charges, objectifs,
   crédits, retraite, prévoyance), rendez-vous, journal, documents.
@@ -19,6 +24,12 @@ client.
   mission, bilan signé, contrôle LCB-FT, criblage contre le registre national
   des gels d'avoirs, signature électronique Yousign, lien de dépôt des pièces
   pour le client.
+- **Conformité du cabinet** (écran Mon cabinet) : déclaration des agréments
+  (COA, carte T), checklist annuelle des pièces exigées, dépôt d'une pièce ou
+  d'un lot (rangé automatiquement), validation par le conseiller, archives,
+  échéances et relances, contrôle du numéro au registre ORIAS, liste des
+  assureurs du cabinet (reprise dans le DER). La lecture des pièces par IA
+  (Mistral) est facultative.
 - **Google** : agenda et envoi de mails depuis la boîte du conseiller.
 
 ## Prérequis
@@ -89,6 +100,20 @@ simplement désactivés.
   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `GOOGLE_REDIRECT_URI` dans
   `backend/.env`. Chaque conseiller connecte ensuite sa boîte depuis Réglages.
 - **Yousign** : chaque cabinet pose sa clé d'API Yousign dans Réglages.
+- **Mistral (lecture des pièces du cabinet par IA)** : remplir
+  `MISTRAL_API_KEY` dans `backend/.env` avec une clé de la console Mistral
+  (https://console.mistral.ai). Sans clé, les pièces se déposent et se
+  saisissent à la main, et « Vérifier par IA » se dit désactivé. Le coût est
+  plafonné par cabinet et par jour (`IA_PLAFOND_JOURNALIER_EUR_HT`, 10 EUR HT
+  par défaut) ; chaque appel est journalisé (table `appel_ia`). Le casier
+  judiciaire n'est jamais envoyé à l'IA. Les tests n'appellent jamais Mistral.
+- **Registre ORIAS** : à la validation d'une attestation ORIAS, le numéro est
+  vérifié sur le site public orias.fr. Sans réseau, rien n'est bloqué.
+
+Les échéances des pièces du cabinet (RC pro, ORIAS, Kbis...) se relancent
+par une tâche quotidienne, `uv run python -m app.alerter_conformite_cabinet`
+depuis `backend/` ; les autres tâches périodiques sont listées dans
+`backend/README.md`.
 
 ## Tests
 
@@ -103,7 +128,7 @@ Docker au premier démarrage.
 ## Organisation du code
 
 ```
-backend/    API FastAPI, SQLAlchemy 2, Alembic (une migration initiale)
+backend/    API FastAPI, SQLAlchemy 2, Alembic (migrations 0001 et 0002)
   app/routers/    les routes HTTP
   app/services/   la logique métier (bilan, LCB-FT, signature, mails...)
   app/models/     les tables

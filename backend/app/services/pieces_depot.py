@@ -176,12 +176,14 @@ PIECES_PAR_ID: dict[str, PieceReferentiel] = {p.id: p for p in PIECES}
 # Pièces apportées par chaque étape du pipe. R0 demande
 # l'avis d'impôt, la fiche de paie de décembre et la pièce d'identité ; R1
 # (découverte, bilan) ajoute le justificatif de domicile, attendu par le
-# contrôle LCB-FT du client. RIB et relevé bancaire, pièces de souscription,
-# ne sont demandés par aucune étape ni requis : le conseiller les coche à la
-# main (`personne.pieces_demandees`) s'il en a besoin.
+# contrôle LCB-FT du client. Le Rsign (souscription) demande le RIB et le
+# relevé bancaire, avec la pièce d'identité et le justificatif de domicile
+# que son mail de confirmation rappelle : des pièces intrusives, réclamées
+# quand la vente est acquise, pas au premier contact.
 PIECES_PAR_ETAPE: dict[str, tuple[str, ...]] = {
     "r0": ("avis_imposition", "bulletin_salaire", "piece_identite"),
     "r1": ("justificatif_domicile",),
+    "r_sign": ("piece_identite", "justificatif_domicile", "rib", "releve_bancaire"),
 }
 
 

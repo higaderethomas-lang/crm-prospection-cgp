@@ -22,6 +22,9 @@ TYPE_EMAIL_PROGRAMME = sa.Enum(
     "relance_pieces_manuelle", "relance_apres_rdv",
     # Jamais programmés : la ligne naît `envoye`, le mail est déjà parti.
     "mail_manuel", "relance_signature",
+    # Alertes d'échéance de la conformité du cabinet, adressées à un
+    # utilisateur (pas à un client) : `personne_id` nul.
+    "alerte_conformite_cabinet",
     name="type_email_programme",
 )
 STATUT_EMAIL_PROGRAMME = sa.Enum(

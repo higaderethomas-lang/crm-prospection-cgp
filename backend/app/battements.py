@@ -46,6 +46,7 @@ CADENCES: dict[str, str] = {
     "relire_agendas": "journée",
     "rafraichir_gels_avoirs": "quotidien",
     "regles_leads_quotidiennes": "quotidien",
+    "alerter_conformite_cabinet": "quotidien",
     "rafraichir_google": "hebdomadaire",
 }
 

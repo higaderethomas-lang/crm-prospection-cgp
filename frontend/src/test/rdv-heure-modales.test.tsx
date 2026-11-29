@@ -62,6 +62,7 @@ function prospect(): Prospect {
     telephone: "06 10 20 30 40", email: "l.martin@exemple.fr",
     conseiller_id: null, conseiller_nom: null,
     etape: "r1", date_prochain_rdv: "2026-08-05", heure_prochain_rdv: null,
+    potentiel: { montant_pu: 0, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 },
     opportunite_id: "o1", profil: { objectifs: [] },
     statut_opportunite: "en_cours", issue_perte: null, commentaire_perte: null,
     date_relance: null,

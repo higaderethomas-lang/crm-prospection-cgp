@@ -1,0 +1,12 @@
+<!-- Extrait de la page publique de l'ORIAS (https://www.orias.fr/) : structure telle quelle, coupée à ce que le connecteur lit ; noms, dénominations, numéros, adresses et coordonnées fictifs. -->
+<form action="/home/resultSearch" method="post" class="formulaire" >
+<input type="hidden" name="SYNCHRONIZER_TOKEN" value="00000000-0000-4000-8000-000000000000" id="SYNCHRONIZER_TOKEN" />
+<input type="hidden" name="SYNCHRONIZER_URI" value="/" id="SYNCHRONIZER_URI" />
+                
+                <input id="valueSaisie" value="" type="text" name="valueSaisie"
+                       placeholder="Ex: n° SIREN, n° Orias, Dénomination, …" onkeyup="validateWithoutCaptcha()">
+                <button type="submit" id="submit" disabled="disabled">Trouver un intermédiaire</button>
+                <br/>
+                <span class="msgError hide" id="mesgError">Ce champ est obligatoire</span>
+                
+            </form>

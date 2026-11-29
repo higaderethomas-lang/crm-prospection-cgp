@@ -51,6 +51,8 @@ const ETAPE_PAR_TYPE: Partial<Record<
   presentation: "r_moins_1",
   bilan_patrimonial: "r0",
   strategie: "r1",
+  allocation: "r2",
+  signature: "r_sign",
 };
 
 const TYPES_HORS_PIPE: TypeRendezVousHorsPipe[] = ["appel", "autre"];

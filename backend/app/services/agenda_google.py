@@ -91,6 +91,8 @@ COULEUR_AGENDA_PAR_ETAPE = {
     "r_moins_1": "7",  # Paon (bleu clair) : R-1, présentation
     "r0": "5",  # Banane (jaune) : R0, audit
     "r1": "6",  # Mandarine (orange) : R1, découverte et bilan
+    "r2": "3",  # Raisin (violet) : R2, stratégie et mise en place
+    "r_sign": "10",  # Basilic (vert) : Rsign, signature
 }
 # Un rendez-vous d'étape dont l'étape n'est pas dite (appel d'un ancien front).
 COULEUR_AGENDA_RDV_ETAPE = "8"  # Graphite

@@ -68,8 +68,8 @@ describe("Entrée dans le pipe depuis le badge", () => {
     );
   });
 
-  it("R0 et R1 sont proposées, jamais R-1", async () => {
-    /** Le menu ne propose pas Rsign, seulement R-1 à R2. On n'entre pas dans
+  it("R0, R1 et R2 sont proposées, jamais R-1 ni Rsign", async () => {
+    /** Le menu ne propose ni R-1 ni Rsign, seulement R0 à R2. On n'entre pas dans
      *  le pipe pour signer : Rsign est l'étape où l'on arrive, pas celle par
      *  laquelle on commence. */
     rendre();
@@ -79,10 +79,11 @@ describe("Entrée dans le pipe depuis le badge", () => {
 
     const items = await screen.findAllByRole("menuitem");
 
-    expect(items).toHaveLength(2);
+    expect(items).toHaveLength(3);
     expect(items.map((i) => i.textContent)).toEqual([
       expect.stringContaining("R0"),
       expect.stringContaining("R1"),
+      expect.stringContaining("R2"),
     ]);
     expect(items.map((i) => i.textContent).join(" ")).not.toContain("Rsign");
     expect(items.map((i) => i.textContent).join(" ")).not.toContain("R-1");

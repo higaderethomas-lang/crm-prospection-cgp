@@ -6,10 +6,16 @@ from app.models.activite import (
     RendezVous,
     Interaction,
     AppelLead,
+    EstimationBusiness,
+    Potentiel,
 )
 from app.models.compte_signature import (
     CompteSignature,
     EvenementWebhookSignature,
+)
+from app.models.conformite_cabinet import (
+    Assureur,
+    PieceCabinet,
 )
 from app.models.conformite_etapes import (
     ConformiteEtape,
@@ -52,6 +58,7 @@ from app.models.organisation import (
     RolePersonnalise,
 )
 from app.models.plateforme import (
+    AppelIA,
     ParametrePlateforme,
 )
 from app.models.reglementaire import (
@@ -67,6 +74,11 @@ from app.models.verdicts import (
 )
 
 __all__ = [
+    "Potentiel",
+    "PieceCabinet",
+    "EstimationBusiness",
+    "Assureur",
+    "AppelIA",
     "AppelLead",
     "BeneficiaireEffectif",
     "Cabinet",

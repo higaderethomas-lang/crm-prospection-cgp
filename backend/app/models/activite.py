@@ -3,16 +3,21 @@ estimation du business potentiel)."""
 
 import uuid
 from datetime import date, datetime, time
+from decimal import Decimal
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
+from app.models.crm import DOMAINE, ETAPE_OPPORTUNITE
 
 TYPE_RENDEZ_VOUS = sa.Enum(
     "presentation",
     "bilan_patrimonial",
     "strategie",
+    # R2 (stratégie et allocation) et Rsign (signature).
+    "allocation",
+    "signature",
     # Hors pipe : posés depuis la fiche, jamais par une action du pipe.
     "appel",
     "autre",
@@ -193,3 +198,105 @@ class AppelLead(Base):
     )
 
 
+
+
+COMMENTAIRE_ESTIMATION_BUSINESS = (
+    "Ajout seul : jamais de mise à jour ni de suppression, d'où l'absence "
+    "d'`updated_at`. Le potentiel business se reconfirme à chaque étape, avec "
+    "révision possible à la baisse. Conserver la série permet de mesurer la "
+    "fiabilité de prévision par étape et par conseiller, ce qu'un scalaire "
+    "écrasé rendrait impossible."
+)
+
+
+class EstimationBusiness(Base):
+    __tablename__ = "estimation_business"
+    __table_args__ = {"comment": COMMENTAIRE_ESTIMATION_BUSINESS}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        sa.Uuid, primary_key=True, server_default=sa.text("gen_random_uuid()")
+    )
+    opportunite_id: Mapped[uuid.UUID] = mapped_column(
+        sa.Uuid, sa.ForeignKey("opportunite.id", ondelete="CASCADE"), nullable=False
+    )
+    etape: Mapped[str] = mapped_column(
+        ETAPE_OPPORTUNITE,
+        nullable=False,
+        comment="Etape à laquelle l'estimation a été faite.",
+    )
+    etape_precedente: Mapped[str | None] = mapped_column(
+        ETAPE_OPPORTUNITE,
+        nullable=True,
+        comment=(
+            "Nul quand c'est une révision de montant sans changement d'étape, "
+            "renseigné quand c'est une transition. Fait de la table un journal de "
+            "transitions : on obtient le temps passé par étape et le taux de "
+            "passage sans rien coûter de plus."
+        ),
+    )
+    montant_pu: Mapped[Decimal | None] = mapped_column(sa.Numeric(14, 2), nullable=True)
+    montant_pp_annualise: Mapped[Decimal | None] = mapped_column(
+        sa.Numeric(14, 2), nullable=True
+    )
+    montant_ps: Mapped[Decimal | None] = mapped_column(sa.Numeric(14, 2), nullable=True)
+    prime_annuelle_ht: Mapped[Decimal | None] = mapped_column(
+        sa.Numeric(14, 2), nullable=True
+    )
+    auteur_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.Uuid, sa.ForeignKey("utilisateur.id"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+
+
+COMMENTAIRE_POTENTIEL = (
+    "Lignes de business potentiel éditables (N par personne, une par domaine "
+    "pressenti), saisies à la main par le conseiller. Etat courant seulement : "
+    "l'historique des montants aux changements d'étape vit dans "
+    "`estimation_business`, qui photographie les agrégats de ces lignes "
+    "à chaque transition."
+)
+
+
+class Potentiel(Base):
+    __tablename__ = "potentiel"
+    __table_args__ = (
+        sa.Index("ix_potentiel_personne_id", "personne_id"),
+        {"comment": COMMENTAIRE_POTENTIEL},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        sa.Uuid, primary_key=True, server_default=sa.text("gen_random_uuid()")
+    )
+    personne_id: Mapped[uuid.UUID] = mapped_column(
+        sa.Uuid, sa.ForeignKey("personne.id", ondelete="CASCADE"), nullable=False
+    )
+    domaine: Mapped[str] = mapped_column(DOMAINE, nullable=False)
+    assureur_pressenti: Mapped[str | None] = mapped_column(
+        sa.Text, nullable=True, comment="Texte libre : l'assureur que le conseiller envisage."
+    )
+    produit_pressenti: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    montant_pu: Mapped[Decimal | None] = mapped_column(sa.Numeric(14, 2), nullable=True)
+    montant_pp_annualise: Mapped[Decimal | None] = mapped_column(
+        sa.Numeric(14, 2), nullable=True
+    )
+    montant_ps: Mapped[Decimal | None] = mapped_column(sa.Numeric(14, 2), nullable=True)
+    prime_annuelle_ht: Mapped[Decimal | None] = mapped_column(
+        sa.Numeric(14, 2),
+        nullable=True,
+        comment="Domaines non financiers (prévoyance, santé, emprunteur).",
+    )
+    commentaire: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    auteur_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.Uuid, sa.ForeignKey("utilisateur.id"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )

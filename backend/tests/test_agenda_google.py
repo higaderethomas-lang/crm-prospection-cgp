@@ -918,7 +918,7 @@ def test_une_couleur_par_etape_distincte_et_valide():
     rendez-vous d'étape sans étape dite a la sienne, toutes dans la palette
     des événements de l'API Calendar (`colorId` 1 à 11)."""
     table = agenda_google.COULEUR_AGENDA_PAR_ETAPE
-    assert set(table) == {"r_moins_1", "r0", "r1"}
+    assert set(table) == {"r_moins_1", "r0", "r1", "r2", "r_sign"}
     couleurs = [*table.values(), agenda_google.COULEUR_AGENDA_RDV_ETAPE]
     assert len(set(couleurs)) == len(couleurs)
     assert all(c in {str(n) for n in range(1, 12)} for c in couleurs)
@@ -926,7 +926,7 @@ def test_une_couleur_par_etape_distincte_et_valide():
     assert agenda_google.couleur_agenda("inconnue") == agenda_google.COULEUR_AGENDA_RDV_ETAPE
 
 
-@pytest.mark.parametrize("etape", ["r_moins_1", "r0", "r1"])
+@pytest.mark.parametrize("etape", ["r_moins_1", "r0", "r1", "r2", "r_sign"])
 def test_l_evenement_pose_porte_la_couleur_de_son_etape(monkeypatch, etape):
     capture = _capturer_post(monkeypatch, _reponse(_evenement_google()))
     agenda_google.inserer_evenement(

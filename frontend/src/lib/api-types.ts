@@ -39,17 +39,30 @@ export type OriginePersonne =
   | "evenement"
   | "autre";
 
-export type EtapeOpportunite = "r_moins_1" | "r0" | "r1";
+export type EtapeOpportunite = "r_moins_1" | "r0" | "r1" | "r2" | "r_sign";
 
-// Écrit par la perte et la pause, exposé sur la ligne
-// prospect (`statut_opportunite`).
-type StatutOpportunite = "en_cours" | "perdue" | "en_pause";
+// Écrit par la signature, la perte et la pause, exposé sur la ligne
+// prospect (`statut_opportunite`). `signee` : le dossier est sorti du pipe
+// après Rsign, gagné ; il reste dans la liste Prospects, filtre « Signés ».
+export type StatutOpportunite = "en_cours" | "signee" | "perdue" | "en_pause";
+
+/** Le domaine d'un business potentiel : ce qu'on vend, pas comment le client
+ *  paie (les quatre montants valent pour tous les domaines). */
+export type Domaine =
+  | "epargne"
+  | "retraite"
+  | "prevoyance"
+  | "sante"
+  | "emprunteur"
+  | "immobilier";
 
 // Dérivé de l'étape ; cycle de vie (statut_rendez_vous) différé.
 export type TypeRendezVous =
   | "presentation"
   | "bilan_patrimonial"
   | "strategie"
+  | "allocation"
+  | "signature"
   // Hors pipe : posés depuis la fiche, jamais par une action du pipe.
   | "appel"
   | "autre";
@@ -86,6 +99,17 @@ export const LIBELLES_ETAPE: Record<EtapeOpportunite, string> = {
   r_moins_1: "R-1 · Présentation du cabinet",
   r0: "R0 · Entrée en relation",
   r1: "R1 · Découverte et bilan",
+  r2: "R2 · Préconisation",
+  r_sign: "Rsign · Signature",
+};
+
+export const LIBELLES_DOMAINE: Record<Domaine, string> = {
+  epargne: "Épargne",
+  retraite: "Retraite",
+  prevoyance: "Prévoyance",
+  sante: "Santé",
+  emprunteur: "Emprunteur",
+  immobilier: "Immobilier",
 };
 
 
@@ -94,7 +118,7 @@ export const LIBELLES_ETAPE: Record<EtapeOpportunite, string> = {
 
 /* Ordres métier (tri funnel / pipe) */
 
-export const ETAPES_ORDRE: EtapeOpportunite[] = ["r_moins_1", "r0", "r1"];
+export const ETAPES_ORDRE: EtapeOpportunite[] = ["r_moins_1", "r0", "r1", "r2", "r_sign"];
 
 /**
  * Les étapes qu'on CHOISIT pour un prospect,
@@ -104,7 +128,7 @@ export const ETAPES_ORDRE: EtapeOpportunite[] = ["r_moins_1", "r0", "r1"];
  * arrive par l'avancement depuis R2. `ETAPES_ORDRE` garde les cinq : des
  * opportunités déjà en R-1 existent et se lisent toujours.
  */
-export const ETAPES_PROSPECT: EtapeOpportunite[] = ["r0", "r1"];
+export const ETAPES_PROSPECT: EtapeOpportunite[] = ["r0", "r1", "r2"];
 
 
 /* Format d'erreur unique */
@@ -467,6 +491,9 @@ export interface Prospect {
   date_prochain_rdv: string | null;
   // Heure optionnelle du prochain rendez-vous, "HH:MM:SS".
   heure_prochain_rdv: string | null;
+  /** Le business potentiel agrégé de la personne (PU, PP, PS saisis à la
+   *  main) : la carte du kanban en tire sa pastille de taille. */
+  potentiel: PotentielAgrege;
   opportunite_id: string | null;
   // L'état de pipe se lit, il ne se déduit plus de
   // `etape === null`. null = la personne n'a jamais eu d'opportunité (conjoint
@@ -499,6 +526,23 @@ export interface Prospect {
 }
 
 /* GET /crm/kanban */
+
+export interface KanbanColonne {
+  etape: EtapeOpportunite;
+  cartes: Prospect[];
+  totaux: PotentielAgrege;
+}
+
+export interface KanbanTotaux extends PotentielAgrege {
+  /** Les PERSONNES dont le business est chiffré, pas des contrats. */
+  nb_contrats: number;
+  nb_prospects: number;
+}
+
+export interface KanbanReponse {
+  etapes: KanbanColonne[];
+  totaux: KanbanTotaux;
+}
 
 /* POST /leads/{id}/promotion */
 
@@ -555,7 +599,52 @@ export interface CreerProspectCorps {
   notes_objectifs?: string;
 }
 
-/* Potentiels business */
+/* Potentiels business : saisis à la main, sans gamme ni allocation */
+
+export interface PotentielLigne {
+  id: string;
+  domaine: Domaine;
+  assureur_pressenti: string | null;
+  produit_pressenti: string | null;
+  montant_pu: number;
+  montant_pp_annualise: number;
+  montant_ps: number;
+  prime_annuelle_ht: number;
+  commentaire: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PotentielsReponse {
+  elements: PotentielLigne[];
+  totaux: PotentielAgrege;
+  /** Étape de l'opportunité en cours, nulle hors pipe. */
+  etape_en_cours: EtapeOpportunite | null;
+  /** L'état de pipe de la personne ; nul = jamais entrée. */
+  statut_opportunite: StatutOpportunite | null;
+  statut_personne: "lead" | "prospect" | "client" | null;
+  conseiller_id?: string | null;
+  conseiller_nom?: string | null;
+  objectifs_bilan?: string[];
+}
+
+export interface CreerPotentielLigneCorps {
+  domaine: Domaine;
+  assureur_pressenti?: string | null;
+  produit_pressenti?: string | null;
+  montant_pu?: number;
+  montant_pp_annualise?: number;
+  montant_ps?: number;
+  prime_annuelle_ht?: number;
+  commentaire?: string | null;
+}
+
+export interface CreerPotentielsCorps {
+  lignes: CreerPotentielLigneCorps[];
+}
+
+/** Édition en place, mêmes champs que la création, tous facultatifs. */
+export type PatchPotentielCorps = Partial<CreerPotentielLigneCorps>;
 
 /** Un cas du mémo LCB-FT lu dans le dossier, qui fait sortir le contrôle. */
 export interface MotifLcbft {
@@ -563,7 +652,14 @@ export interface MotifLcbft {
   libelle: string;
 }
 
-/* POST /prospects/{id}/signature */
+/* POST /prospects/{id}/signature : le dossier en Rsign est marqué signé
+   (gagné) et sort du pipe, sans créer de client ni d'affaire. */
+
+export interface SignerProspectCorps {
+  /** AAAA-MM-JJ, jamais dans le futur. */
+  date_signature: string;
+  commentaire: string | null;
+}
 
 /* PATCH /prospects/{id}/perte */
 
@@ -803,6 +899,8 @@ export const LIBELLES_TYPE_RDV: Record<TypeRendezVous, string> = {
   presentation: "Présentation du cabinet",
   bilan_patrimonial: "Bilan patrimonial",
   strategie: "Stratégie d'investissement",
+  allocation: "Préconisation",
+  signature: "Signature",
   appel: "Appel",
   autre: "Autre rendez-vous",
 };

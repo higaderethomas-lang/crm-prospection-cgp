@@ -88,7 +88,7 @@ class TestResolution:
     ):
         modeles = templates_mails.resoudre_tous(session, utilisateur_dev.id)
         assert [m.cle for m in modeles] == [
-            "r_moins_1", "r0", "r1", "rappel_veille",
+            "r_moins_1", "r0", "r1", "r2", "r_sign", "rappel_veille",
         ]
         assert all(m.libelle for m in modeles)
         assert all(m.personnalise is False for m in modeles)

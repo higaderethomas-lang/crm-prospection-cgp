@@ -26,6 +26,12 @@ import {
   annulerRendezVous,
   changerEtape,
   creerLead,
+  creerPotentiels,
+  kanban,
+  listerPotentiels,
+  modifierPotentiel,
+  signerProspect,
+  supprimerPotentiel,
   creerProspect,
   declarerNoShow,
   importerLeads,
@@ -57,6 +63,7 @@ import {
   type ParametresListerProspects,
   type ParametresStatsClients,
 } from "@/lib/api";
+import { ApiError } from "@/lib/api-core";
 import { supprimerSociete as supprimerPersonne } from "@/lib/api-base-client";
 import { clesEnvoisQuestionnaires } from "@/hooks/useEnvoisQuestionnaires";
 import {
@@ -73,6 +80,9 @@ import {
 } from "@/lib/api-lien-depot";
 import type {
   ChangerEtapeCorps,
+  CreerPotentielsCorps,
+  PatchPotentielCorps,
+  SignerProspectCorps,
   EnregistrerAppelCorps,
   CreerLeadCorps,
   CreerProspectCorps,
@@ -471,6 +481,32 @@ export function useBadgeProspects(params: ParametresListerProspects, actif: bool
   });
 }
 
+export function useKanban(params: ParametresKanban = {}, actif = true) {
+  return useQuery({
+    queryKey: clesCrm.kanban(params),
+    queryFn: () => kanban(params),
+    enabled: actif,
+    ...GARDER_PRECEDENTE,
+  });
+}
+
+export function usePotentiels(personneId: string | null | undefined) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: clesCrm.potentiels(personneId ?? ""),
+    queryFn: () => listerPotentiels(personneId as string),
+    enabled: !!personneId,
+    // Un 404 dit « personne hors périmètre ou inexistante » : le rejouer ne
+    // change rien. Les autres échecs gardent la règle du client de requêtes.
+    retry: (echecs, erreur) => {
+      if (erreur instanceof ApiError && erreur.status === 404) return false;
+      const regle = qc.getDefaultOptions().queries?.retry ?? 3;
+      if (typeof regle === "function") return regle(echecs, erreur);
+      return typeof regle === "number" ? echecs < regle : regle;
+    },
+  });
+}
+
 export function useCreerProspect() {
   const inv = useInvaliderCrm();
   return useMutation({
@@ -545,6 +581,52 @@ export function useMettreEnPauseProspect() {
     mutationFn: ({ id, dateRelance }: { id: string; dateRelance: string }) =>
       mettreEnPauseProspect(id, { date_relance: dateRelance }),
     onSuccess: () => inv.pause(),
+  });
+}
+
+/** Rsign : le dossier est marqué signé et sort du pipe. La fiche se relit
+ *  (badge d'étape, journal, potentiels). */
+export function useSignerProspect() {
+  const inv = useInvaliderCrm();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, corps }: { id: string; corps: SignerProspectCorps }) =>
+      signerProspect(id, corps),
+    onSuccess: (_donnee, { id }) => {
+      inv.pipeEtStats();
+      qc.invalidateQueries({ queryKey: clesCrm.potentiels(id) });
+      qc.invalidateQueries({ queryKey: clesCrm.journal(id) });
+      qc.invalidateQueries({ queryKey: clesCrm.rendezVous(id) });
+      qc.invalidateQueries({ queryKey: ["parcours-vente", id] });
+    },
+  });
+}
+
+/* ─── Business potentiel ─── */
+
+export function useCreerPotentiels() {
+  const inv = useInvaliderCrm();
+  return useMutation({
+    mutationFn: ({ personneId, corps }: { personneId: string; corps: CreerPotentielsCorps }) =>
+      creerPotentiels(personneId, corps),
+    onSuccess: (_donnee, { personneId }) => inv.potentiels(personneId),
+  });
+}
+
+export function useModifierPotentiel() {
+  const inv = useInvaliderCrm();
+  return useMutation({
+    mutationFn: ({ id, corps }: { id: string; personneId: string; corps: PatchPotentielCorps }) =>
+      modifierPotentiel(id, corps),
+    onSuccess: (_donnee, { personneId }) => inv.potentiels(personneId),
+  });
+}
+
+export function useSupprimerPotentiel() {
+  const inv = useInvaliderCrm();
+  return useMutation({
+    mutationFn: ({ id }: { id: string; personneId: string }) => supprimerPotentiel(id),
+    onSuccess: (_donnee, { personneId }) => inv.potentiels(personneId),
   });
 }
 

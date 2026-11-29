@@ -1,10 +1,12 @@
 /**
- * Modale de changement d'étape (R-1, R0, R1) : cible adjacente, date du
+ * Modale de changement d'étape (R-1 à Rsign) : cible adjacente, date du
  * prochain rendez-vous choisie sur les créneaux de l'agenda Google du
  * conseiller quand il est connecté (sinon saisie à la main), et mail de
  * confirmation relu avant envoi. Ouverte par les boutons Avancer/Reculer de la
  * liste des prospects.
  *
+ * Le business potentiel s'y retouche sans être exigé, sauf pour passer en
+ * R2 : l'avancée vers R1 ou R2 d'une fiche sans business ouvre sa saisie.
  * Le compte rendu se saisit après coup, sur la ligne du rendez-vous
  * (`RendezVousSection`). La conformité vit dans la fiche.
  */
@@ -15,7 +17,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CorbeilleConfirmee } from "@/components/commun/CorbeilleConfirmee";
+import { ArrowLeft, ArrowRight, Briefcase, Loader2, Pencil } from "lucide-react";
 import { parseISO } from "date-fns";
 import { isoDepuisDate } from "@/lib/date-locale";
 import { libelleCourtEtape } from "@/lib/pipe";
@@ -24,7 +28,11 @@ import { ChoixDateRdv } from "@/components/crm/ChoixDateRdv";
 import { PreparerMailRdv } from "@/components/crm/PreparerMailRdv";
 import { SelecteurHeureRdv } from "@/components/crm/SelecteurHeureRdv";
 import {
-  ETAPES_ORDRE, LIBELLES_ETAPE, type EtapeOpportunite,
+  ModaleBusinessPotentiel, MontantsBusiness, type Editing,
+} from "@/components/crm/BusinessPotentielSection";
+import { usePotentiels, useSupprimerPotentiel } from "@/hooks/useCrm";
+import {
+  ETAPES_ORDRE, LIBELLES_DOMAINE, LIBELLES_ETAPE, type EtapeOpportunite,
   type Prospect,
 } from "@/lib/api-types";
 import CompteRendu, { useCompteRendu } from "@/components/commun/CompteRendu";
@@ -60,11 +68,37 @@ export function MoveStepModal({ prospect, direction, onClose, onConfirm }: {
   // L'abandon assumé : demandé deux fois, jamais en un geste (le
   // verrouillage ne doit pas devenir un piège si la confirmation échoue).
   const [abandonDemande, setAbandonDemande] = useState(false);
+  /* LE BUSINESS POTENTIEL, MODIFIABLE SANS ÊTRE EXIGÉ (sauf vers R2) : le
+     conseiller met à jour les montants au moment où il parle au client, ou il
+     avance quand même. Toutes les lignes de la fiche se lisent ici, la même
+     requête que la section « Business potentiel » : chaque ligne ajoutée ici
+     y paraît, et l'inverse. `null` : la saisie est fermée ; `{domaine}`
+     seul : une création ; une ligne : sa modification. */
+  const [bpEdite, setBpEdite] = useState<Editing | null>(null);
+  const potentielsQ = usePotentiels(prospect?.id);
+  const lignesBp = potentielsQ.data?.elements ?? [];
+  const supprimerBpM = useSupprimerPotentiel();
+  /* « Dès qu'on déplace, la saisie s'ouvre » : l'avancée vers R1 ou R2 d'une
+     fiche sans business ouvre la saisie d'elle-même, une fois par ouverture
+     (la clé dit pour quelle personne et quelle cible). */
+  const cible = prospect?.etape
+    ? ETAPES_ORDRE[ETAPES_ORDRE.indexOf(prospect.etape) + (direction === "forward" ? 1 : -1)]
+    : undefined;
+  const cleOuverture = prospect && cible ? `${prospect.id}:${cible}` : null;
+  const ouvreLeBusiness = direction === "forward" && (cible === "r1" || cible === "r2");
+  const [ouverturePour, setOuverturePour] = useState<string | null>(null);
   useEffect(() => {
     setDateRDV(undefined);
     setHeureRDV("");
     setCommentaire("");
+    setBpEdite(null);
+    setOuverturePour(null);
   }, [prospect?.id]);
+  useEffect(() => {
+    if (!ouvreLeBusiness || !cleOuverture || !potentielsQ.isSuccess || ouverturePour === cleOuverture) return;
+    setOuverturePour(cleOuverture);
+    if (lignesBp.length === 0) setBpEdite({ domaine: "epargne" });
+  }, [ouvreLeBusiness, cleOuverture, potentielsQ.isSuccess, ouverturePour, lignesBp.length]);
 
   if (!prospect || !prospect.etape) return null;
 
@@ -78,8 +112,12 @@ export function MoveStepModal({ prospect, direction, onClose, onConfirm }: {
   if (targetStep === "r_moins_1") return null;
   const targetLabel = LIBELLES_ETAPE[targetStep].split(" · ")[1] ?? LIBELLES_ETAPE[targetStep];
   const isForward = direction === "forward";
+  /* PAS DE R2 SANS BUSINESS : tant qu'aucune ligne n'est lue, ni
+     « Confirmer » ni l'envoi du mail ne partent. Le serveur redouble la règle
+     (409 `business_requis`). */
+  const businessManquant = isForward && targetStep === "r2" && !(potentielsQ.isSuccess && lignesBp.length > 0);
   const confirmer = async () => {
-    if (!dateRDV) return;
+    if (!dateRDV || businessManquant) return;
     setSaving(true);
     try {
       await onConfirm(
@@ -106,7 +144,18 @@ export function MoveStepModal({ prospect, direction, onClose, onConfirm }: {
     setCommentaire("");
     setMailEnvoye(false);
     setAbandonDemande(false);
+    setBpEdite(null);
+    setOuverturePour(null);
     onClose();
+  };
+
+  /** Même geste et même confirmation que la section de la fiche. */
+  const supprimerBp = async (id: string) => {
+    try {
+      await supprimerBpM.mutateAsync({ id, personneId: prospect.id });
+    } catch (e) {
+      refus(e, "Erreur lors de la suppression.");
+    }
   };
 
   return (
@@ -167,7 +216,12 @@ export function MoveStepModal({ prospect, direction, onClose, onConfirm }: {
               douter le client de ce qu'il vient de lire. Le rappel de la
               veille, lui, part toujours : il ne double rien. C'est
               `mailEnvoye` qui le dit au serveur, via `onConfirm`. */}
-          {isForward && (
+          {isForward && businessManquant && potentielsQ.isSuccess && (
+            <p className="rounded-md border border-[hsl(var(--marque-warning)/0.4)] bg-[hsl(var(--marque-warning)/0.12)] p-3 text-xs text-[hsl(var(--marque-warning-texte))]">
+              Créez le business potentiel pour passer en R2.
+            </p>
+          )}
+          {isForward && !businessManquant && (
             <PreparerMailRdv
               personneId={prospect.id}
               email={prospect.email}
@@ -196,6 +250,62 @@ export function MoveStepModal({ prospect, direction, onClose, onConfirm }: {
               }}
             />
           )}
+
+          {/* Le business potentiel : facultatif, sauf pour passer en R2. */}
+          <div className="rounded-lg border border-dashed p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Business potentiel</p>
+                {/* « Facultatif » seulement une fois la fiche LUE : pendant
+                    le chargement ou après un échec, il ferait croire à une
+                    fiche vide et inviterait à reposer une ligne existante. */}
+                {potentielsQ.isError ? (
+                  <p className="typo-erreur-champ">Business potentiel indisponible.</p>
+                ) : potentielsQ.isSuccess && lignesBp.length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {isForward && targetStep === "r2" ? "Obligatoire pour passer en R2" : "Facultatif"}
+                  </p>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => setBpEdite({ domaine: "epargne" })}
+              >
+                <Briefcase className="h-3.5 w-3.5" />
+                Ajouter
+              </Button>
+            </div>
+            {/* La place de la liste est tenue pendant la lecture : les lignes
+                arrivant après coup feraient grandir la fenêtre. */}
+            {potentielsQ.isPending && (
+              <div role="status" className="mt-2 space-y-1.5">
+                <span className="sr-only">Chargement des business potentiels…</span>
+                <Skeleton className="h-7 w-full" />
+                <Skeleton className="h-7 w-2/3" />
+              </div>
+            )}
+            {lignesBp.length > 0 && (
+              <ul className="mt-2 space-y-1.5">
+                {lignesBp.map((bp) => (
+                  <li key={bp.id} className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="text-xs">{LIBELLES_DOMAINE[bp.domaine]}</span>
+                      <MontantsBusiness bp={bp} />
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button type="button" variant="ghost" size="sm" className="h-7 px-2" aria-label="Modifier ce business potentiel" onClick={() => setBpEdite(bp)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <CorbeilleConfirmee className="h-7 w-7" libelle="Supprimer ce business potentiel" question="Supprimer ce business potentiel ?" disabled={supprimerBpM.isPending} surConfirmer={() => { void supprimerBp(bp.id); }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           {/* Dit POURQUOI la modale ne se ferme plus. Un verrou muet se
               vit comme un bug. */}
@@ -257,7 +367,7 @@ export function MoveStepModal({ prospect, direction, onClose, onConfirm }: {
               : "Annuler"}
           </Button>
           <Button
-            disabled={!dateRDV || saving}
+            disabled={!dateRDV || saving || businessManquant}
             onClick={confirmer}
             className="gap-1.5"
           >
@@ -266,7 +376,16 @@ export function MoveStepModal({ prospect, direction, onClose, onConfirm }: {
           </Button>
         </DialogFooter>
       </DialogContent>
-
+      {/* PAR-DESSUS, et non à la place : la modale d'avancement reste
+          ouverte derrière avec sa date, son heure et son mail préparé. */}
+      {bpEdite && (
+        <ModaleBusinessPotentiel
+          clientId={prospect.id}
+          ligne={bpEdite}
+          ouvert
+          onFermer={() => setBpEdite(null)}
+        />
+      )}
     </Dialog>
   );
 }

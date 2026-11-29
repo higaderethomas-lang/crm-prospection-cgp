@@ -42,6 +42,12 @@ beforeEach(() => {
   });
   // Les rappels de conformité viennent du serveur :
   // doublés vides, le repli local sert et les assertions existantes tiennent.
+  // La modale d'avancement lit les business potentiels de la fiche : une
+  // ligne, pour que ni la saisie ouverte d'office (vers R1 ou R2) ni la garde
+  // du R2 ne recouvrent ce que ce test juge.
+  vi.spyOn(api, "listerPotentiels").mockResolvedValue({
+    elements: [{ id: "bp1", domaine: "epargne", montant_pu: 50000, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 }],
+  } as never);
   vi.spyOn(apiConformite, "rappelsMailConformite").mockResolvedValue({ lignes: {} });
   vi.spyOn(apiReglages, "lireReglagesMailsRdv").mockResolvedValue({
     signature: { texte: "", personnalisee: false, html: "", structuree: null },
@@ -70,6 +76,7 @@ function prospect(): Prospect {
     etape: "r1",
     date_prochain_rdv: null,
     heure_prochain_rdv: null,
+    potentiel: { montant_pu: 0, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 },
     opportunite_id: "o1",
     statut_opportunite: "en_cours",
     date_relance: null,

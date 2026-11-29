@@ -30,7 +30,7 @@ function renderCRM() {
 }
 
 describe("CRM, ordre des onglets", () => {
-  it("Leads, Prospects : le pipe et les affaires ne font pas partie du périmètre", () => {
+  it("Leads, Prospects, Pipe commercial : les affaires ne font pas partie du périmètre", () => {
     renderCRM();
     // Les compteurs affichent "-" tant que la donnée n'est pas chargée (pas
     // de mock réseau ici) : le suffixe retiré couvre chiffre et placeholder.
@@ -40,6 +40,7 @@ describe("CRM, ordre des onglets", () => {
     expect(onglets).toEqual([
       "Leads",
       "Prospects",
+      "Pipe commercial",
     ]);
   });
 });

@@ -3,17 +3,50 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session as SessionSql
 
-from app.seed_demo import EMAIL_DEMO, LEADS, MOT_DE_PASSE_DEMO, PROSPECTS, SOCIETES, semer
+from app.config import reglages
+from app.models.crm import Opportunite, Personne
+from app.seed_demo import (
+    EMAIL_DEMO, ID_CABINET, LEADS, MOT_DE_PASSE_DEMO, PROSPECTS, SOCIETES, semer,
+)
 
 
 def test_seed_idempotent_et_compte_demo_connectable(
-    session: SessionSql, client_anonyme: TestClient
+    session: SessionSql, client_anonyme: TestClient, monkeypatch, tmp_path
 ) -> None:
+    monkeypatch.setattr(reglages, "stockage_dossier", str(tmp_path / "fichiers"))
     premier = semer(session)
     second = semer(session)
-    assert premier == {"leads": len(LEADS), "prospects": len(PROSPECTS), "societes": len(SOCIETES)}
-    assert second == {"leads": 0, "prospects": 0, "societes": 0}
+    assert premier == {
+        "leads": len(LEADS), "prospects": len(PROSPECTS), "societes": len(SOCIETES),
+        "pieces_cabinet": 4,
+    }
+    assert second == {"leads": 0, "prospects": 0, "societes": 0, "pieces_cabinet": 0}
+    # Chaque étape du pipe a au moins un dossier, et un dossier est signé.
+    etapes = {
+        (o.etape, o.statut)
+        for o in session.query(Opportunite)
+        .join(Personne, Personne.id == Opportunite.personne_id)
+        .filter(Personne.cabinet_id == ID_CABINET)
+    }
+    for etape in ("r_moins_1", "r0", "r1", "r2", "r_sign"):
+        assert (etape, "en_cours") in etapes
+    assert ("r_sign", "signee") in etapes
     reponse = client_anonyme.post(
         "/api/v1/auth/connexion", json={"email": EMAIL_DEMO, "mot_de_passe": MOT_DE_PASSE_DEMO}
     )
     assert reponse.status_code == 200, reponse.text
+
+
+def test_seed_conformite_cabinet_evaluee(session: SessionSql, monkeypatch, tmp_path) -> None:
+    """Les pièces semées s'évaluent : une ligne validée, une à valider."""
+    from app.models.organisation import Cabinet
+    from app.services.conformite_cabinet.evaluation import evaluer
+    from app.services.horloge import aujourdhui_paris
+
+    monkeypatch.setattr(reglages, "stockage_dossier", str(tmp_path / "fichiers"))
+    semer(session)
+    evaluation = evaluer(session, session.get(Cabinet, ID_CABINET), aujourdhui_paris())
+    assert evaluation.verdict != "a_declarer"
+    statuts = {ligne.code: ligne.statut for bloc in evaluation.blocs for ligne in bloc.lignes}
+    assert statuts["kbis"] == "conforme"
+    assert len(list((tmp_path / "fichiers").rglob("*"))) > 0

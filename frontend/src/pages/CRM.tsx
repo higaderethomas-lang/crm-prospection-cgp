@@ -15,6 +15,7 @@ import {
   Users, PhoneCall, CalendarCheck, CalendarClock, Loader2,
   ArchiveRestore, MoreVertical, XCircle,
   AlarmClock, CalendarX, PauseCircle, PlayCircle, UserRound,
+  CheckCircle2, Zap,
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -35,7 +36,19 @@ import { SelecteurPeriode } from "@/components/crm/SelecteurPeriode";
 import { PERIODES_CRM, plagePeriodeCrm, type PeriodeCrm } from "@/lib/analytics";
 import { RelanceModal } from "@/components/crm/RelanceModal";
 import { ReporterRdvModal } from "@/components/crm/ReporterRdvModal";
-import { reperesConseillers } from "@/lib/pipe";
+import {
+  ETAPES_AVEC_BUSINESS, couleurEtape, descriptionEtape,
+  etapeAdjacente, filtrerParPalier, libelleCourtEtape, reperesConseillers, sommePotentiels,
+  type PalierDossier,
+} from "@/lib/pipe";
+import { PipeBusinessStats } from "@/components/crm/PipeBusinessStats";
+import { LegendeTailleDossier, ProspectCard } from "@/components/crm/ProspectCard";
+import { StepSummary } from "@/components/crm/StepSummary";
+import { ApercuEtapePipe } from "@/components/crm/ApercuEtapePipe";
+import { ModaleBusinessPotentiel } from "@/components/crm/BusinessPotentielSection";
+import { SignatureDossierModal } from "@/components/crm/SignatureDossierModal";
+import { Skeleton } from "@/components/ui/skeleton";
+import { messageErreur } from "@/lib/erreurs";
 import { PastilleEtape } from "@/components/crm/PastilleEtape";
 import { BadgePerdu } from "@/components/crm/BadgePerdu";
 import { LigneErreur } from "@/components/crm/LigneErreur";
@@ -49,7 +62,7 @@ import { TablePagination, PAGE_SIZE } from "@/components/crm/TablePagination";
 import { SortableHead, type SortState } from "@/components/crm/SortableHead";
 import BandeauRefus, { refusChargement } from "@/components/commun/BandeauRefus";
 import CompteRendu, { useCompteRendu } from "@/components/commun/CompteRendu";
-import { dateCourte, dateHeureParis, dateMoyenne, heureCourte, jourDeParis, montantCompact, nombreGroupe } from "@/lib/formats";
+import { dateCourte, dateHeureParis, dateMoyenne, euros, heureCourte, jourDeParis, montantCompact, nombreGroupe } from "@/lib/formats";
 import { ilYa, resultatAppel } from "@/lib/statuts-lead";
 import {
   type ParametresListerLeads, type ParametresListerProspects,
@@ -57,10 +70,10 @@ import {
 } from "@/lib/api";
 import {
   useBadgeProspects, useChangerEtape, useCreerLead,
-  useDeclarerNoShow, useImporterLeads,
+  useDeclarerNoShow, useImporterLeads, useKanban,
   useLeads, useMettreEnPauseProspect, useModifierLead, usePerdreProspect,
   usePromouvoirLead, useProspects, useReactiverProspect,
-  useReferentielsEquipe, useReporterRdv,
+  useReferentielsEquipe, useReporterRdv, useSignerProspect,
   useStatsProspection,
 } from "@/hooks/useCrm";
 import {
@@ -100,10 +113,10 @@ function memoriserPeriode(valeur: PeriodeCrm): void {
 }
 
 /** Les onglets de « CRM & prospection ». */
-const ONGLETS_CRM = ["leads", "prospects"] as const;
+const ONGLETS_CRM = ["leads", "prospects", "pipe"] as const;
 
 const FILTRES_HORS_ETAPE: FiltreHorsEtape[] = [
-  "all", "perdus", "en_pause", "hors_pipe",
+  "all", "perdus", "en_pause", "hors_pipe", "signes",
 ];
 const estFiltreHorsEtape = (f: EtapeFiltreProspects): f is FiltreHorsEtape =>
   (FILTRES_HORS_ETAPE as EtapeFiltreProspects[]).includes(f);
@@ -113,7 +126,7 @@ const estFiltreHorsEtape = (f: EtapeFiltreProspects): f is FiltreHorsEtape =>
    business potentiel se tait, parce qu'il ne porte que le pipe `en_cours`
    et décrirait un autre périmètre que la liste affichée dessous. */
 const FILTRES_HORS_PIPE: EtapeFiltreProspects[] = [
-  "perdus", "en_pause", "hors_pipe",
+  "perdus", "en_pause", "hors_pipe", "signes",
 ];
 const estFiltreHorsPipe = (f: EtapeFiltreProspects) => FILTRES_HORS_PIPE.includes(f);
 
@@ -268,6 +281,25 @@ export default function CRM() {
   const [pauseProspect, setPauseProspect] = useState<Prospect | null>(null);
   const [addProspectOpen, setAddProspectOpen] = useState(false);
   const [moveStepData, setMoveStepData] = useState<{ prospectId: string; direction: "forward" | "backward" } | null>(null);
+  // L'id de la carte en cours de glissement, le temps du drag ; rien n'est
+  // jamais réordonné en local, la carte « revient à sa place » parce
+  // qu'aucune liste n'a bougé tant que la modale n'est pas confirmée.
+  const [draggedProspectId, setDraggedProspectId] = useState<string | null>(null);
+  // La colonne sous le pointeur, et la carte qui vient de changer d'étape,
+  // signalée 1,2 s dans sa nouvelle colonne pour que l'œil la retrouve.
+  const [colonneSurvolee, setColonneSurvolee] = useState<EtapeOpportunite | null>(null);
+  const [carteDeplaceeId, setCarteDeplaceeId] = useState<string | null>(null);
+  // Le palier choisi dans la légende sous le kanban.
+  const [palierFiltre, setPalierFiltre] = useState<PalierDossier | null>(null);
+  useEffect(() => {
+    if (!carteDeplaceeId) return;
+    const t = setTimeout(() => setCarteDeplaceeId(null), 1200);
+    return () => clearTimeout(t);
+  }, [carteDeplaceeId]);
+  const [signProspect, setSignProspect] = useState<Prospect | null>(null);
+  // Les boutons Business de la liste ET du kanban ouvrent LA modale de
+  // business potentiel de la fiche : une seule pour toute l'application.
+  const [bpProspect, setBpProspect] = useState<string | null>(null);
   // Avant le périmètre d'adresse : il y confronte ses identifiants.
   const referentielsQ = useReferentielsEquipe();
 
@@ -373,7 +405,8 @@ export default function CRM() {
     perdus: etapeFiltre === "perdus" || undefined,
     en_pause: etapeFiltre === "en_pause" || undefined,
     hors_pipe: etapeFiltre === "hors_pipe" || undefined,
-    // Perdus, mis en pause et hors pipe quittent la vue par défaut : ils
+    signes: etapeFiltre === "signes" || undefined,
+    // Perdus, mis en pause, hors pipe et signés quittent la vue par défaut : ils
     // ne se voient qu'en cliquant sur leur filtre. Le masquage est
     // SERVEUR : filtrer la page à l'écran mentirait sur le total et
     // sur les pages suivantes.
@@ -409,14 +442,21 @@ export default function CRM() {
     ? prospectsQ.data?.total
     : badgeProspectsQ.data?.total;
 
+  const paramsKanban = { ...filtresEquipe, ...plage, recherche };
+  const kanbanQ = useKanban(paramsKanban, pretEquipe);
+
   useClampPage(leadsQ.data?.total, pageLeads, setPageLeads);
   useClampPage(prospectsQ.data?.total, pageProspects, setPageProspects);
 
   const leads = leadsQ.data?.elements ?? [];
   const prospects = prospectsQ.data?.elements ?? [];
   const stats = statsProspectionQ.data;
-  /* Les initiales et la teinte du conseiller sur « Tous les leads ». */
-  const reperesLeads = reperesConseillers(referentielsQ.data?.conseillers ?? [], leads);
+  const totauxPipe = kanbanQ.data?.totaux;
+  const cartesDuPipe = kanbanQ.data?.etapes.flatMap((c) => c.cartes) ?? [];
+  const reperes = reperesConseillers(referentielsQ.data?.conseillers ?? [], cartesDuPipe);
+  /* Les initiales et la teinte du conseiller sur « Tous les leads » : celles
+     des cartes du pipe. */
+  const reperesLeads = reperesConseillers(referentielsQ.data?.conseillers ?? [], [...cartesDuPipe, ...leads]);
   /* ── Mutations (invalidations croisées : hooks/useCrm.ts) ── */
 
   const creerLeadM = useCreerLead();
@@ -437,6 +477,7 @@ export default function CRM() {
   const reactiverM = useReactiverProspect();
   const perdreM = usePerdreProspect();
   const pauseM = useMettreEnPauseProspect();
+  const signerM = useSignerProspect();
 
   /* ── Handlers ── */
 
@@ -516,11 +557,63 @@ export default function CRM() {
     setActiveTab("prospects");
   };
 
+  // Carte relue à chaque rendu : après une saisie de business, la modale
+  // d'étape voit le potentiel rafraîchi sans être refermée.
   const trouverProspect = (id: string): Prospect | null =>
-    prospects.find(p => p.id === id) ?? null;
+    cartesDuPipe.find(p => p.id === id)
+    ?? prospects.find(p => p.id === id)
+    ?? null;
 
   const handleMoveStep = (prospectId: string, direction: "forward" | "backward") => {
     setMoveStepData({ prospectId, direction });
+  };
+
+  // État résiduel du drag : si la carte traînée est démontée pendant le drag
+  // (relecture du kanban), son onDragEnd ne part jamais et draggedProspectId
+  // reste collé. Dès que l'id traîné ne correspond plus à aucune carte
+  // connue, on le remet à zéro.
+  useEffect(() => {
+    if (draggedProspectId && !trouverProspect(draggedProspectId)) {
+      setDraggedProspectId(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kanbanQ.data, draggedProspectId]);
+
+  // Le drop n'écrit jamais rien directement : il ouvre la même modale que
+  // les boutons (règles métier, confirmation, motif au recul).
+  const directionDepuisDrag = (cible: EtapeOpportunite): "forward" | "backward" | null => {
+    if (!draggedProspectId) return null;
+    const source = trouverProspect(draggedProspectId)?.etape;
+    return source ? etapeAdjacente(source, cible) : null;
+  };
+
+  const handleColonneDragOver = (e: React.DragEvent<HTMLDivElement>, cible: EtapeOpportunite) => {
+    if (!directionDepuisDrag(cible)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+  };
+
+  const handleColonneDrop = (e: React.DragEvent<HTMLDivElement>, cible: EtapeOpportunite) => {
+    e.preventDefault();
+    const id = draggedProspectId;
+    const direction = directionDepuisDrag(cible);
+    setDraggedProspectId(null);
+    setColonneSurvolee(null);
+    if (id && direction) handleMoveStep(id, direction);
+  };
+
+  const handleSign = (prospectId: string) => {
+    const carte = trouverProspect(prospectId);
+    if (carte) setSignProspect(carte);
+  };
+
+  /* Le dossier en Rsign est marqué signé et sort du pipe ; il se retrouve
+     sous le filtre « Signés » de la liste Prospects. En cas de refus on
+     laisse remonter : la modale reste ouverte et le dit. */
+  const handleSignature = async (prospectId: string, dateSignature: string, commentaire: string | null) => {
+    await signerM.mutateAsync({ id: prospectId, corps: { date_signature: dateSignature, commentaire } });
+    setSignProspect(null);
+    fait("Dossier signé : il est sorti du pipe (filtre « Signés » des Prospects).");
   };
 
   // Le passage d'étape ne transporte plus que le rendez-vous :
@@ -542,6 +635,7 @@ export default function CRM() {
       },
     });
     setMoveStepData(null);
+    setCarteDeplaceeId(prospectId);
   };
 
   /* CE QUI N'A PAS PU ÊTRE CHARGÉ, EN TÊTE D'ÉCRAN.
@@ -555,6 +649,7 @@ export default function CRM() {
     [leadsQ.error, "Erreur de chargement des leads."],
     [statsProspectionQ.error, "Erreur de chargement des statistiques de prospection."],
     [prospectsQ.error, "Erreur de chargement des prospects."],
+    [kanbanQ.error, "Erreur de chargement du pipe."],
   ]);
 
   return (
@@ -601,6 +696,7 @@ export default function CRM() {
           <TabsList>
             <TabsTrigger value="leads" className="gap-1.5"><PhoneCall className="h-4 w-4" />Leads<CompteurOnglet valeur={stats?.nb_actifs} /></TabsTrigger>
             <TabsTrigger value="prospects" className="gap-1.5"><Users className="h-4 w-4" />Prospects<CompteurOnglet valeur={totalBadgeProspects} /></TabsTrigger>
+            <TabsTrigger value="pipe" className="gap-1.5"><ArrowRight className="h-4 w-4" />Pipe commercial<CompteurOnglet valeur={totauxPipe?.nb_prospects} /></TabsTrigger>
           </TabsList>
           <SelecteurPeriode avecTout segment={periode} onSegment={setPeriode} />
         </div>
@@ -830,6 +926,28 @@ export default function CRM() {
 
         {/* ═══ PROSPECTS ═══ */}
         <TabsContent value="prospects" className="space-y-5">
+          {/* Les totaux ne portent que le pipe en cours : sous un filtre hors
+              pipe (perdus, pause, signés), la liste montre un autre périmètre,
+              et des tuiles qui ne décrivent pas ce qui est dessous se taisent. */}
+          {!estFiltreHorsPipe(etapeFiltre) && (
+            <>
+              <PipeBusinessStats totaux={totauxPipe} chargement={kanbanQ.isPending} perime={kanbanQ.isPlaceholderData} />
+              {/* Un compteur par étape : son popover liste les dossiers de
+                  l'étape avec les gestes rapides (avancer, appeler). */}
+              {kanbanQ.data && (
+                <div className="grid grid-cols-2 min-[480px]:grid-cols-3 md:grid-cols-5 gap-2">
+                  {kanbanQ.data.etapes.map((colonne) => (
+                    <ApercuEtapePipe
+                      key={colonne.etape}
+                      etape={colonne.etape}
+                      cartes={colonne.cartes}
+                      onAvancer={ecritureDossier ? (p) => handleMoveStep(p.id, "forward") : undefined}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
           <div className="flex items-center justify-between flex-wrap gap-3">
             {/* Uniformisé sur le patron FiltreLeads : mêmes valeurs qu'avant
                 (Tous / R-1 à Rsign / Perdus), un seul bouton à liste
@@ -855,16 +973,28 @@ export default function CRM() {
                     <SortableHead label="Prospect" sortKey="nom" sort={sortProspects} setSort={setSortProspects} />
                     <SortableHead label="Conseiller" sortKey="conseiller_nom" sort={sortProspects} setSort={setSortProspects} />
                     <SortableHead label="Étape" sortKey="etape" sort={sortProspects} setSort={setSortProspects} />
+                    <SortableHead label="PU" sortKey="montant_pu" sort={sortProspects} setSort={setSortProspects} align="right" />
+                    <SortableHead label="PP/an" sortKey="montant_pp_annualise" sort={sortProspects} setSort={setSortProspects} align="right" />
+                    <SortableHead label="PS" sortKey="montant_ps" sort={sortProspects} setSort={setSortProspects} align="right" />
                     <SortableHead label="Prochain RDV" sortKey="date_prochain_rdv" sort={sortProspects} setSort={setSortProspects} />
                     <TableHead className="text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {prospects.map(prospect => {
-                    const etape = prospect.etape;
-                    // R-1 et R0 ne reculent pas ; R1 est la dernière étape.
-                    const peutReculer = etape === "r1";
-                    const peutAvancer = etape === "r_moins_1" || etape === "r0";
+                    /* Un dossier signé garde son étape (Rsign) mais n'est plus
+                       dans le pipe : ni geste d'étape, ni montants à avancer. */
+                    const signe = prospect.statut_opportunite === "signee";
+                    const etape = signe ? null : prospect.etape;
+                    const bp = prospect.potentiel;
+                    // Toute étape du pipe, R-1 compris : la ligne montre ce
+                    // que les tuiles additionnent. Un dossier signé aussi : son
+                    // montant est ce qui a été signé.
+                    const montrerMontants = !!prospect.etape && !!bp;
+                    // R-1 et R0 ne reculent pas ; Rsign est la dernière étape.
+                    const peutReculer = etape === "r1" || etape === "r2" || etape === "r_sign";
+                    const peutAvancer = !!etape && etape !== "r_sign";
+                    const showBiz = !!etape && ETAPES_AVEC_BUSINESS.includes(etape);
                     return (
                       <TableRow key={prospect.id} className={cn("cursor-pointer hover:bg-muted/40", LIGNE_DE_LISTE)} onClick={() => navigate(cheminFicheDepuis("prospect", prospect.id, "prospects", prospect.nature))}>
                         <TableCell className="font-medium">
@@ -881,7 +1011,9 @@ export default function CRM() {
                             la personne est hors pipe. En pause, elle attend sa
                             date de relance. */}
                         <TableCell>
-                          {etape ? (
+                          {signe ? (
+                            <span className="marque-badge marque-badge-success text-xs inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" />Signé</span>
+                          ) : etape ? (
                             <PastilleEtape etape={etape} />
                           ) : prospect.statut_opportunite === "perdue" ? (
                             <BadgePerdu issue={prospect.issue_perte} commentaire={prospect.commentaire_perte} />
@@ -897,8 +1029,11 @@ export default function CRM() {
                             ecritLaLigne(prospect) && <EntreeDansLePipe personneId={prospect.id} />
                           )}
                         </TableCell>
+                        <TableCell className="text-right whitespace-nowrap">{montrerMontants && bp.montant_pu > 0 ? <span className="text-base font-bold text-foreground tabular-nums">{euros(bp.montant_pu)}</span> : <span className="text-muted-foreground">-</span>}</TableCell>
+                        <TableCell className="text-right whitespace-nowrap">{montrerMontants && bp.montant_pp_annualise > 0 ? <span className="text-base font-bold text-foreground tabular-nums">{euros(bp.montant_pp_annualise)}</span> : <span className="text-muted-foreground">-</span>}</TableCell>
+                        <TableCell className="text-right whitespace-nowrap">{montrerMontants && bp.montant_ps > 0 ? <span className="text-base font-bold text-foreground tabular-nums">{euros(bp.montant_ps)}</span> : <span className="text-muted-foreground">-</span>}</TableCell>
                         <TableCell>
-                          {prospect.rdv_manque ? (
+                          {signe ? <span className="text-muted-foreground">-</span> : prospect.rdv_manque ? (
                             <span className="marque-badge marque-badge-destructive inline-flex items-center gap-1"><CalendarX className="h-3 w-3" />RDV manqué</span>
                           ) : prospect.date_prochain_rdv ? (
                             <div className="flex items-center gap-1.5 text-sm text-accent [@container(min-width:1100px)]:whitespace-nowrap">
@@ -912,6 +1047,16 @@ export default function CRM() {
                           <div className="flex items-center justify-end gap-1">
                           {/* Chaque geste de la ligne écrit : aucun sans la capacité. */}
                           {ecritLaLigne(prospect) && <>
+                          {showBiz && (
+                            <Button variant="ghost" size="sm" className="h-7 text-xs gap-1 text-[hsl(var(--marque-gold-texte))] hover:text-[hsl(var(--marque-gold-texte))]" title="Business potentiel : chiffrer ce que le prospect pourrait souscrire" onClick={() => setBpProspect(prospect.id)}>
+                              <Zap className="h-3.5 w-3.5" />Business
+                            </Button>
+                          )}
+                          {etape === "r_sign" && (
+                            <Button variant="ghost" size="sm" className="h-7 text-xs gap-1 text-[hsl(var(--marque-success-texte))] hover:text-[hsl(var(--marque-success-texte))]" title="Marquer le dossier signé : il sort du pipe" onClick={() => setSignProspect(prospect)}>
+                              <CheckCircle2 className="h-3.5 w-3.5" />Signé
+                            </Button>
+                          )}
                           {etape && peutReculer && (
                             <Button variant="ghost" size="sm" className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground" onClick={() => handleMoveStep(prospect.id, "backward")}>
                               <ArrowLeft className="h-3.5 w-3.5" />Reculer
@@ -972,14 +1117,123 @@ export default function CRM() {
                       </TableRow>
                     );
                   })}
-                  {prospectsQ.isPending && <LigneChargement colonnes={5} />}
-                  {prospectsQ.isError && <LigneErreur colonnes={5} erreur={prospectsQ.error} onReessayer={() => void prospectsQ.refetch()} />}
-                  {!prospectsQ.isPending && !prospectsQ.isError && prospects.length === 0 && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">{recherche || etapeFiltre !== "all" || filtreEquipeActif ? "Aucun résultat." : "Aucun prospect."}</TableCell></TableRow>}
+                  {prospectsQ.isPending && <LigneChargement colonnes={8} />}
+                  {prospectsQ.isError && <LigneErreur colonnes={8} erreur={prospectsQ.error} onReessayer={() => void prospectsQ.refetch()} />}
+                  {!prospectsQ.isPending && !prospectsQ.isError && prospects.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">{recherche || etapeFiltre !== "all" || filtreEquipeActif ? "Aucun résultat." : "Aucun prospect."}</TableCell></TableRow>}
                 </TableBody>
               </Table>
               {!prospectsQ.isError && <TablePagination total={prospectsQ.data?.total} page={pageProspects} onPageChange={setPageProspects} />}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* ═══ PIPE COMMERCIAL (kanban) ═══ */}
+        <TabsContent value="pipe" className="space-y-5">
+          <PipeBusinessStats totaux={totauxPipe} chargement={kanbanQ.isPending} perime={kanbanQ.isPlaceholderData} />
+          <CompteRendu valeur={compteRendu} />
+          {kanbanQ.isPending ? (
+            /* Cinq bacs fantômes à la place des colonnes : la mise en page du
+               pipe est là avant ses cartes. */
+            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
+              <span role="status" className="sr-only">Chargement…</span>
+              {Array.from({ length: 5 }, (_, i) => (
+                <Skeleton key={i} className="h-64 rounded-card" />
+              ))}
+            </div>
+          ) : kanbanQ.isError ? (
+            <div className="flex items-center justify-center gap-3 py-16 text-sm text-destructive">
+              Erreur de chargement - {messageErreur(kanbanQ.error, "Réessayez dans un instant.")}
+              <Button variant="outline" size="sm" className="h-7" onClick={() => void kanbanQ.refetch()}>
+                Réessayer
+              </Button>
+            </div>
+          ) : (
+            /* Entêtes alignés d'une colonne à l'autre : chaque colonne
+               s'inscrit dans deux rangées partagées (`subgrid`), l'entête
+               prend la hauteur du plus haut et les totaux se calent en bas.
+               Trois colonnes de 768 à 1023 px, cinq au-delà. */
+            <div className={cn("grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 md:grid-rows-[auto_1fr] gap-4", attenuation(kanbanQ))}>
+              {(kanbanQ.data?.etapes ?? []).map(colonne => {
+                const cibleValide = !!directionDepuisDrag(colonne.etape);
+                const cartes = filtrerParPalier(colonne.cartes, palierFiltre);
+                return (
+                <div
+                  key={colonne.etape}
+                  data-testid={`colonne-${colonne.etape}`}
+                  className={cn(
+                    "flex flex-col md:row-span-2 md:grid md:grid-rows-subgrid md:gap-0 rounded-card border border-[color:var(--verre-bord)] bg-card/40 backdrop-blur-md shadow-card overflow-hidden transition-colors dark:bg-white/5",
+                    // La colonne survolée se distingue des autres cibles :
+                    // les deux colonnes adjacentes s'allument, celle qui
+                    // recevra la carte au lâcher plus fort.
+                    cibleValide && (colonneSurvolee === colonne.etape
+                      ? "border-accent ring-2 ring-accent bg-accent/5"
+                      : "ring-1 ring-accent/40"),
+                  )}
+                  onDragEnter={() => { if (cibleValide) setColonneSurvolee(colonne.etape); }}
+                  onDragLeave={(e) => {
+                    // Le passage sur une carte enfant déclenche aussi un
+                    // `dragleave` : seule la sortie du bac compte.
+                    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                    setColonneSurvolee((c) => (c === colonne.etape ? null : c));
+                  }}
+                  onDragOver={(e) => handleColonneDragOver(e, colonne.etape)}
+                  onDrop={(e) => handleColonneDrop(e, colonne.etape)}
+                >
+                  <div className="flex flex-col px-3 py-2.5 border-b bg-card/30">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full shrink-0" style={{ background: couleurEtape(colonne.etape) }} aria-hidden="true" />
+                          {libelleCourtEtape(colonne.etape)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">{descriptionEtape(colonne.etape)}</p>
+                      </div>
+                      <span className="h-5 min-w-[20px] rounded-full bg-accent/10 flex items-center justify-center text-xs font-semibold text-[hsl(var(--marque-gold-texte))] px-1.5">{cartes.length}</span>
+                    </div>
+                    <div className="mt-auto"><StepSummary totaux={palierFiltre ? sommePotentiels(cartes) : colonne.totaux} /></div>
+                  </div>
+                  {/* La colonne défile, pas la page : à 100+ cartes, l'étape,
+                      son compte et ses totaux restent à l'écran. */}
+                  <div className="p-2 flex flex-col gap-2 flex-1 min-h-[140px] md:max-h-[calc(100dvh-20rem)] md:overflow-y-auto overscroll-contain">
+                    {cartes.map(prospect => (
+                      <ProspectCard
+                        key={prospect.id}
+                        prospect={prospect}
+                        etape={colonne.etape}
+                        // Chaque geste de carte est une écriture : sans la
+                        // capacité, la carte s'ouvre et se lit.
+                        {...(ecritLaLigne(prospect) ? {
+                          onMoveStep: handleMoveStep,
+                          onCardDragStart: setDraggedProspectId,
+                          onCardDragEnd: () => { setDraggedProspectId(null); setColonneSurvolee(null); },
+                          onSign: handleSign,
+                          onBusiness: setBpProspect,
+                          onReporter: setReportProspect,
+                          onNoShow: setNoShowProspect,
+                          onPerdre: setPerteProspect,
+                          onPause: setPauseProspect,
+                        } : {})}
+                        lienFiche={cheminFicheDepuis(prospect.statut ?? "prospect", prospect.id, "pipe", prospect.nature)}
+                        signatureEnCours={signerM.isPending && signProspect?.id === prospect.id}
+                        misEnAvant={carteDeplaceeId === prospect.id}
+                        conseiller={prospect.conseiller_id ? reperes.get(prospect.conseiller_id) : undefined}
+                      />
+                    ))}
+                    {cartes.length === 0 && (
+                      <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+                        {colonne.cartes.length > 0 ? "Aucun dossier de cette taille." : "Aucun prospect."}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                );
+              })}
+            </div>
+          )}
+          {/* La clé des pastilles sous le kanban, et son filtre : côté
+              client, sur les cartes déjà chargées. Les totaux d'étape suivent
+              les cartes ; le bandeau du haut reste celui de tout le pipe. */}
+          <LegendeTailleDossier selection={palierFiltre} onSelection={setPalierFiltre} />
         </TabsContent>
 
       </Tabs>
@@ -1003,6 +1257,14 @@ export default function CRM() {
         onClose={() => setMoveStepData(null)}
         onConfirm={handleConfirmMoveStep}
       />
+      <SignatureDossierModal prospect={signProspect} onClose={() => setSignProspect(null)} onConfirm={handleSignature} />
+      {bpProspect && (
+        <ModaleBusinessPotentiel
+          clientId={bpProspect}
+          ouvert
+          onFermer={() => setBpProspect(null)}
+        />
+      )}
     </div>
   );
 }

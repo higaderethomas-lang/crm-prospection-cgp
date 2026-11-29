@@ -20,6 +20,7 @@ import { addDays, format, startOfWeek } from "date-fns";
 import { fr } from "date-fns/locale";
 
 import { MoveStepModal } from "@/components/crm/MoveStepModal";
+import * as api from "@/lib/api";
 import * as apiConformite from "@/lib/api-conformite";
 import * as apiAgenda from "@/lib/api-agenda";
 import * as apiReglages from "@/lib/api-reglages";
@@ -80,6 +81,7 @@ function prospect(): Prospect {
     date_relance: null,
     date_prochain_rdv: null,
     heure_prochain_rdv: null,
+    potentiel: { montant_pu: 0, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 },
     opportunite_id: "o1",
     profil: { objectifs: [] },
     photo_url: null,
@@ -130,6 +132,9 @@ beforeEach(() => {
   // fiche sans ligne.
   // Une ligne ouverte, pour que ni la saisie ouverte
   // d'office (vers R1 ou R2) ni la garde du R2 ne recouvrent ce que ce test juge.
+  vi.spyOn(api, "listerPotentiels").mockResolvedValue({
+    elements: [{ id: "bp1", domaine: "epargne", montant_pu: 50000, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 }],
+  } as never);
   vi.spyOn(apiReglages, "lireReglagesMailsRdv").mockResolvedValue({
     signature: { texte: "", personnalisee: false, html: "", structuree: null },
     variables: [],

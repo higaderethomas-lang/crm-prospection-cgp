@@ -104,12 +104,17 @@ describe("CRM & prospection : période sur les deux onglets", () => {
 });
 
 describe("onglets retirés", () => {
-  it("deux onglets, et un ancien lien ?tab=pipe ouvre Leads", () => {
-    renderCRM("/crm?tab=pipe");
+  it("trois onglets, et un ancien lien ?tab=affaires ouvre Leads", () => {
+    renderCRM("/crm?tab=affaires");
     const onglets = screen.getAllByRole("tab");
     expect(onglets.map((n) => n.textContent?.replace(/[\d-]+$/, "").trim())).toEqual([
-      "Leads", "Prospects",
+      "Leads", "Prospects", "Pipe commercial",
     ]);
     expect(onglets[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("?tab=pipe ouvre le pipe commercial", () => {
+    renderCRM("/crm?tab=pipe");
+    expect(screen.getByRole("tab", { name: /Pipe commercial/ })).toHaveAttribute("aria-selected", "true");
   });
 });

@@ -4,7 +4,13 @@
  */
 import type {
   ChangerEtapeCorps,
+  CreerPotentielsCorps,
   ElementRecherche,
+  KanbanReponse,
+  PatchPotentielCorps,
+  PotentielLigne,
+  PotentielsReponse,
+  SignerProspectCorps,
   CreerInteractionCorps,
   AppelLead,
   CreerLeadCorps,
@@ -206,7 +212,9 @@ export interface ParametresListerProspects extends ParametresPagination, Filtres
   // Celles qui n'ont JAMAIS eu d'opportunité (conjoint de foyer, société
   // créée depuis la fiche). Ni perdues, ni en pause : jamais entrées.
   hors_pipe?: boolean;
-  // Le complément des trois, la vue par défaut de
+  // Les dossiers signés : sortis du pipe après Rsign, gagnés.
+  signes?: boolean;
+  // Le complément des quatre, la vue par défaut de
   // l'onglet. Ce qui n'est pas dans le pipe ne s'y voit qu'en cliquant sur
   // son filtre.
   actifs?: boolean;
@@ -225,6 +233,10 @@ export interface ParametresKanban extends FiltresEquipe, Periode {
   recherche?: string;
 }
 
+export function kanban(params: ParametresKanban = {}): Promise<KanbanReponse> {
+  return requete<KanbanReponse>(`/crm/kanban${construireQueryString(params)}`);
+}
+
 export function promouvoirLead(id: string, corps: PromouvoirLeadCorps): Promise<Prospect> {
   return requete<Prospect>(`/leads/${id}/promotion`, {
     method: "POST",
@@ -241,6 +253,42 @@ export function changerEtape(id: string, corps: ChangerEtapeCorps): Promise<Pros
 
 export function creerProspect(corps: CreerProspectCorps): Promise<Prospect> {
   return requete<Prospect>(`/prospects`, { method: "POST", body: JSON.stringify(corps) });
+}
+
+export function listerPotentiels(personneId: string): Promise<PotentielsReponse> {
+  return requete<PotentielsReponse>(`/personnes/${personneId}/potentiels`);
+}
+
+// 201 {"elements": [lignes créées]}, même enveloppe que les autres listes non
+// paginées.
+export function creerPotentiels(
+  personneId: string,
+  corps: CreerPotentielsCorps,
+): Promise<ListeElements<PotentielLigne>> {
+  return requete<ListeElements<PotentielLigne>>(`/personnes/${personneId}/potentiels`, {
+    method: "POST",
+    body: JSON.stringify(corps),
+  });
+}
+
+export function modifierPotentiel(id: string, corps: PatchPotentielCorps): Promise<PotentielLigne> {
+  return requete<PotentielLigne>(`/potentiels/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(corps),
+  });
+}
+
+export function supprimerPotentiel(id: string): Promise<void> {
+  return requete<void>(`/potentiels/${id}`, { method: "DELETE" });
+}
+
+/** Marque signé (gagné) un dossier en Rsign : il sort du pipe et se retrouve
+ *  sous le filtre « Signés » de la liste Prospects. */
+export function signerProspect(id: string, corps: SignerProspectCorps): Promise<Prospect> {
+  return requete<Prospect>(`/prospects/${id}/signature`, {
+    method: "POST",
+    body: JSON.stringify(corps),
+  });
 }
 
 /** Ouvre une PREMIÈRE opportunité à l'étape choisie, pour une

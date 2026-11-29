@@ -3,6 +3,7 @@
  * Prospects et les modales d'étape. Fonctions pures, aucune dépendance React.
  */
 import {
+  ETAPES_ORDRE,
   LIBELLES_ETAPE,
   type EtapeOpportunite,
   type PotentielAgrege,
@@ -10,18 +11,43 @@ import {
 import { montantCompact } from "@/lib/formats";
 import { decouperNomAffiche, initialesConseillers, nomComplet } from "@/lib/noms";
 
+// Étapes où l'écran affiche et propose le business potentiel.
+export const ETAPES_AVEC_BUSINESS: EtapeOpportunite[] = ["r0", "r1", "r2", "r_sign"];
+
 export const libelleCourtEtape = (e: EtapeOpportunite) => LIBELLES_ETAPE[e].split(" · ")[0];
+export const descriptionEtape = (e: EtapeOpportunite) => LIBELLES_ETAPE[e].split(" · ")[1] ?? "";
+
+/**
+ * Seules les étapes adjacentes sont des cibles de glisser-déposer valides,
+ * comme les boutons Avancer/Reculer (le serveur n'accepte que +1/-1). R-1
+ * n'est plus une étape qu'on choisit : un prospect en R-1 en sort vers R0,
+ * rien n'y revient.
+ */
+export function etapeAdjacente(
+  source: EtapeOpportunite, cible: EtapeOpportunite,
+): "forward" | "backward" | null {
+  if (cible === "r_moins_1") return null;
+  const iSource = ETAPES_ORDRE.indexOf(source);
+  const iCible = ETAPES_ORDRE.indexOf(cible);
+  if (iCible === iSource + 1) return "forward";
+  if (iCible === iSource - 1) return "backward";
+  return null;
+}
 
 /* La prime annuelle ne compte pas : le pipe ne montre que PU/PP/PS, le
    panneau BP de la modale d'étape ne doit pas bloquer sur un montant que
    rien n'affiche. */
+export const potentielNonNul = (p: PotentielAgrege) =>
+  p.montant_pu + p.montant_pp_annualise + p.montant_ps > 0;
 
 /** Paliers de la pastille de taille du kanban : quatre paliers sur la PU
  *  seule. */
-const SEUIL_DOSSIER_TRES_GROS = 5_000_000;
-const SEUIL_DOSSIER_GROS = 1_000_000;
-const SEUIL_DOSSIER_MOYEN = 100_000;
+export const SEUIL_DOSSIER_TRES_GROS = 5_000_000;
+export const SEUIL_DOSSIER_GROS = 1_000_000;
+export const SEUIL_DOSSIER_MOYEN = 100_000;
 export type PalierDossier = "tres_gros" | "gros" | "moyen" | "petit";
+/** Du plus gros au plus petit : l'ordre de la légende. */
+export const PALIERS_DOSSIER: readonly PalierDossier[] = ["tres_gros", "gros", "moyen", "petit"];
 
 /**
  * La taille d'un dossier sur sa carte : la PU seule, sans y ajouter la PS.
@@ -45,6 +71,24 @@ export function tailleDossier(p: PotentielAgrege): { montant: string; palier: Pa
     return { montant: `${montantCompact(p.montant_pp_annualise)}/an`, palier: "petit" };
   }
   return null;
+}
+
+/** Le filtre de la légende sous le kanban : les cartes dont la pastille est
+ *  de ce palier. Sans palier choisi, tout le pipe. */
+export function filtrerParPalier<T extends { potentiel: PotentielAgrege }>(cartes: T[], palier: PalierDossier | null): T[] {
+  if (!palier) return cartes;
+  return cartes.filter(c => tailleDossier(c.potentiel)?.palier === palier);
+}
+
+/** Les totaux d'une colonne recalculés sur ses cartes filtrées : l'entête
+ *  dit la même chose que les cartes qu'il surmonte. */
+export function sommePotentiels(cartes: { potentiel: PotentielAgrege }[]): PotentielAgrege {
+  return cartes.reduce<PotentielAgrege>((t, { potentiel: p }) => ({
+    montant_pu: t.montant_pu + p.montant_pu,
+    montant_pp_annualise: t.montant_pp_annualise + p.montant_pp_annualise,
+    montant_ps: t.montant_ps + p.montant_ps,
+    prime_annuelle_ht: t.prime_annuelle_ht + p.prime_annuelle_ht,
+  }), { montant_pu: 0, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 });
 }
 
 /** Le repère du conseiller sur une carte du kanban : initiales, nom complet
@@ -91,12 +135,15 @@ export function reperesConseillers(
  * la dessinent (pastille de la liste Prospects et du kanban, funnel du
  * tableau de bord, répartition par étape d'Analytics) : des palettes locales
  * finiraient par se contredire.
- * Tokens de la palette (index.css), du plus sombre (R-1) au plus clair (R1).
+ * Tokens de la palette (index.css) : du plus sombre (R-1) aux étapes de
+ * conseil, puis l'alerte (R2) et le succès de la signature.
  */
 const TOKEN_COULEUR_ETAPE: Record<EtapeOpportunite, string> = {
   r_moins_1: "--marque-green",
   r0: "--marque-green-light",
   r1: "--marque-gold",
+  r2: "--marque-warning",
+  r_sign: "--marque-success",
 };
 
 export const couleurEtape = (e: EtapeOpportunite): string =>

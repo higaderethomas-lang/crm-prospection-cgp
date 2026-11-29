@@ -110,6 +110,10 @@ class Donnees:
     # s'imprime pas ; c'est
     # le cas au premier rendez-vous, et le DER se remet quand même.
     objectifs: tuple[LigneObjectif, ...] = ()
+    # Les entreprises d'assurance avec lesquelles le cabinet travaille (sa
+    # liste d'assureurs, `services/assureurs.py`), imprimées en catégorie a
+    # et b. Vide : la liste reste « disponible sur simple demande ».
+    assureurs: tuple[str, ...] = ()
 
 
 def styles() -> str:
@@ -449,12 +453,21 @@ def _section_mise_a_jour(donnees: Donnees) -> Section:
 def _section_fourniture(donnees: Donnees) -> Section:
     cab = donnees.cabinet
     nom = _t(cab.nom_usage)
+    liste = (
+        "<ul class='der-liste'>"
+        + "".join(f"<li>{_t(a)}</li>" for a in donnees.assureurs)
+        + "</ul>"
+    ) if donnees.assureurs else ""
     if cab.categorie_courtier == "a":
         cadre = _p(
             f"{nom} est tenu contractuellement de travailler exclusivement avec "
-            "une ou plusieurs entreprises d'assurance, dont la liste est disponible "
-            "sur simple demande."
-        )
+            + (
+                "la ou les entreprises d'assurance suivantes :"
+                if liste
+                else "une ou plusieurs entreprises d'assurance, dont la liste est "
+                "disponible sur simple demande."
+            )
+        ) + liste
     elif cab.categorie_courtier == "c":
         cadre = _p(
             f"{nom} n'est pas soumis à une obligation contractuelle de travailler "
@@ -467,9 +480,15 @@ def _section_fourniture(donnees: Donnees) -> Section:
             f"{nom} n'est pas soumis à une obligation contractuelle de travailler "
             "exclusivement avec une ou plusieurs entreprises d'assurance. Il fonde "
             "son analyse sur un nombre restreint de contrats présents sur le "
-            "marché ; la liste des entreprises d'assurance avec lesquelles il "
-            "travaille est disponible sur simple demande."
-        )
+            "marché ; "
+            + (
+                "les entreprises d'assurance avec lesquelles il travaille sont "
+                "les suivantes :"
+                if liste
+                else "la liste des entreprises d'assurance avec lesquelles il "
+                "travaille est disponible sur simple demande."
+            )
+        ) + liste
     # L'article de la catégorie (modèle CNCEF d'avril 2026) : a, b ou c du
     # II, 1° de l'article L. 521-2. Une catégorie inconnue prend le b, comme
     # le texte ci-dessus.

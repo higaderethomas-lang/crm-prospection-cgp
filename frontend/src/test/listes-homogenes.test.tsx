@@ -71,6 +71,7 @@ function prospect(surcharges: Partial<Prospect> = {}): Prospect {
     id: "p1", nature: "physique", civilite: null, nom: "WEBER", prenom: "Gisèle",
     telephone: null, email: null, conseiller_id: null, conseiller_nom: null,
     etape: "r1", date_prochain_rdv: null, heure_prochain_rdv: null,
+    potentiel: { montant_pu: 0, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 },
     opportunite_id: "o1", statut_opportunite: "en_cours", date_relance: null,
     profil: { objectifs: [] }, photo_url: null,
     rdv_manque: false, issue_perte: null, commentaire_perte: null,

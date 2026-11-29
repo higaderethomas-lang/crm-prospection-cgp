@@ -47,15 +47,18 @@ Connexion : `POST /api/v1/auth/connexion` avec `{"email", "mot_de_passe"}`
 rend `{"jeton", "expire_le"}`. Toutes les autres routes `/api/v1` attendent
 `Authorization: Bearer <jeton>`. La liste des routes est dans `ROUTES.txt`.
 
-Yousign et Google sont facultatifs : sans compte Yousign posé dans les
-Réglages du cabinet, ou sans `GOOGLE_CLIENT_ID`, ces gestes se disent
-désactivés et le reste fonctionne.
+Yousign, Google et Mistral sont facultatifs : sans compte Yousign posé dans
+les Réglages du cabinet, sans `GOOGLE_CLIENT_ID` ou sans `MISTRAL_API_KEY`,
+ces gestes se disent désactivés et le reste fonctionne. Mistral lit les
+pièces de conformité du cabinet (`app/services/ia/`, une seule porte
+d'envoi, plafond de coût par cabinet et par jour, journal `appel_ia`).
 
 Tâches périodiques (à poser en cron si besoin) : `python -m app.envoyer_emails`
 (mails programmés), `python -m app.relire_agendas`, `python -m
 app.relire_signatures`, `python -m app.rafraichir_google`, `python -m
 app.rafraichir_gels_avoirs` (registre des gels), `python -m
-app.regles_leads_quotidiennes`.
+app.regles_leads_quotidiennes`, `python -m app.alerter_conformite_cabinet`
+(échéances des pièces du cabinet, quotidien).
 
 ## Tester
 

@@ -110,6 +110,15 @@ def enregistrer_piece(
     _enregistrer_objet(_cle_piece(piece_id, extension), contenu, mime)
 
 
+def enregistrer_piece_cabinet(piece_id: uuid.UUID, contenu: bytes, mime: str) -> str:
+    """Une pièce de conformité du cabinet, même dépôt que les pièces du
+    dossier, préfixe `pieces-cabinet/`. Clé par pièce, sans extension : le
+    type est en base (`piece_cabinet.mime`). Rend la clé que la ligne garde."""
+    cle = f"pieces-cabinet/{piece_id}"
+    _enregistrer_objet(cle, contenu, mime)
+    return cle
+
+
 def supprimer_piece(chemin: str) -> None:
     """Retire l'objet. Le chemin vient de la base, jamais de l'appelant.
     Idempotent : un objet déjà absent n'est pas une erreur."""

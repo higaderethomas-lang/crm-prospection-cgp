@@ -2,8 +2,9 @@
  * Filtre de l'onglet Prospects, même patron que FiltreLeads.tsx : un seul
  * bouton à liste déroulante, un seul choix actif à la fois.
  *
- * RÉDUIT AUX ÉTAPES, comme le filtre des leads l'est aux statuts. Hors du
- * menu : Hors pipe, En pause, Perdus. Ces trois
+ * RÉDUIT AUX ÉTAPES, comme le filtre des leads l'est aux statuts, plus
+ * « Signés » : les dossiers sortis du pipe après Rsign, gagnés, qui n'ont pas
+ * d'autre écran où se retrouver. Hors du menu : Hors pipe, En pause, Perdus. Ces trois
  * populations sont écartées de la vue par défaut et n'ont donc plus AUCUN
  * chemin d'accès depuis l'écran : acté, pas oublié. Le type garde leurs
  * valeurs, l'écran sait encore les lire si une entrée revient.
@@ -16,6 +17,7 @@ import {
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { couleurEtape, libelleCourtEtape } from "@/lib/pipe";
@@ -26,8 +28,9 @@ import { ETAPES_ORDRE, LIBELLES_ETAPE, type EtapeOpportunite } from "@/lib/api-t
 // « hors_pipe » : celles qui n'y sont jamais entrées,
 // écartées de la vue par défaut au même titre que les perdus. Sans cette
 // entrée de menu, elles n'auraient plus AUCUN chemin d'accès.
+// « signes » : les dossiers signés, sortis du pipe après Rsign.
 export type EtapeFiltreProspects =
-  | EtapeOpportunite | "all" | "perdus" | "en_pause" | "hors_pipe";
+  | EtapeOpportunite | "all" | "perdus" | "en_pause" | "hors_pipe" | "signes";
 
 type Props = {
   etapeFiltre: EtapeFiltreProspects;
@@ -44,7 +47,9 @@ export function FiltreProspects({ etapeFiltre, onChoisirEtape }: Props) {
           ? "En pause"
           : etapeFiltre === "hors_pipe"
             ? "Hors pipe"
-            : libelleCourtEtape(etapeFiltre);
+            : etapeFiltre === "signes"
+              ? "Signés"
+              : libelleCourtEtape(etapeFiltre);
 
   const actif = etapeFiltre !== "all";
 
@@ -81,6 +86,8 @@ export function FiltreProspects({ etapeFiltre, onChoisirEtape }: Props) {
               {LIBELLES_ETAPE[e]}
             </DropdownMenuRadioItem>
           ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuRadioItem value="signes">Signés</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

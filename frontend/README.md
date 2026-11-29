@@ -3,11 +3,23 @@
 React + Vite + TypeScript + Tailwind + shadcn/ui + TanStack Query, tests vitest.
 
 Périmètre : leads (liste, import CSV, appels, statuts), prospects (étapes R-1,
-R0, R1, rendez-vous, report, no-show, pause, perte), fiche prospect (foyer,
-bilan patrimonial complet, rendez-vous, journal, conformité client, lien de
+R0, R1, R2, Rsign, rendez-vous, report, no-show, pause, perte, signature),
+pipe commercial (kanban des cinq étapes, glisser-déposer vers l'étape
+adjacente, business potentiel PU / PP / PS saisi à la main, pastilles de
+taille, totaux), fiche prospect (foyer, bilan patrimonial complet,
+rendez-vous et business potentiel, journal, conformité client, lien de
 dépôt), fiche société, portail public de dépôt des pièces (`/depot/:jeton`),
-réglages personnels (mot de passe, signature de mail, Google, Yousign) et
-identité du cabinet utile au DER.
+réglages personnels (mot de passe, signature de mail, Google, Yousign),
+écran Mon cabinet (identité utile au DER, conformité du cabinet par
+agrément avec dépôt et validation des pièces, assureurs partenaires,
+archives) et cloche des alertes d'échéance.
+
+Un dossier signé en Rsign sort du pipe sans devenir client : il reste un
+prospect, retrouvable sous le filtre « Signés » de la liste Prospects.
+
+La lecture des pièces du cabinet par IA (Mistral) est facultative et se
+règle côté API (`MISTRAL_API_KEY`) : sans clé, « Vérifier par IA » se dit
+désactivé et chaque pièce se saisit à la main avant validation.
 
 ## Lancer
 

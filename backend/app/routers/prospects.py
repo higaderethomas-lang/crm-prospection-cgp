@@ -1,5 +1,5 @@
 """Ecrans Prospects et Pipe : liste, kanban, promotion, changement d'étape,
-rendez-vous, pause, perte."""
+rendez-vous, pause, perte, signature."""
 
 import uuid
 from datetime import date, datetime, time, timezone
@@ -14,7 +14,7 @@ from sqlalchemy.sql import Select
 from app.auth import ECRITURE_DU_DOSSIER, UtilisateurDep
 from app.db import SessionDep
 from app.erreurs import ErreurApi, introuvable
-from app.models.activite import AppelLead, Interaction, RendezVous
+from app.models.activite import AppelLead, Interaction, Potentiel, RendezVous
 from app.models.conformite_etapes import DerogationConformite
 from app.models.crm import Opportunite, Personne
 from app.models.organisation import Utilisateur
@@ -39,6 +39,8 @@ from app.schemas.prospects import (
     CorpsPerte,
     CorpsPromotion,
     CorpsReassignationConseiller,
+    CorpsSignature,
+    Kanban,
     ReassignationConseillerReponse,
     ElementProspect,
     ElementRendezVous,
@@ -46,7 +48,7 @@ from app.schemas.prospects import (
     ListeProspects,
     ListeRendezVous,
 )
-from app.services import agenda_opportunite, bilan_foyer
+from app.services import agenda_opportunite, bilan_foyer, horloge, sortie_pipe
 from app.services import lcbft_controle
 from app.services.adresses_du_cabinet import refuser_une_adresse_du_cabinet
 from app.services.emails_programmes import (
@@ -56,6 +58,12 @@ from app.services.emails_programmes import (
 )
 from app.services.appels_lead import enregistrer_appel, verifier_non_bloque
 from app.services.horloge import FUSEAU_PARIS, aujourdhui_paris, maintenant_paris
+from app.services.potentiels import (
+    CHAMPS_MONTANTS,
+    agregats_par_personnes,
+    ecrire_estimation,
+    somme_potentiel,
+)
 from app.services.personnes import (
     CONSEILLER_NOM,
     valider_conseiller_pour_personne,
@@ -79,6 +87,8 @@ TYPE_RENDEZ_VOUS_PAR_ETAPE = {
     "r_moins_1": "presentation",
     "r0": "bilan_patrimonial",
     "r1": "strategie",
+    "r2": "allocation",
+    "r_sign": "signature",
 }
 
 # Un rendez-vous hors pipe (appel, autre) est un objet À PART, il n'entre
@@ -95,6 +105,8 @@ CODE_COURT_ETAPE = {
     "r_moins_1": "R-1",
     "r0": "R0",
     "r1": "R1",
+    "r2": "R2",
+    "r_sign": "Rsign",
 }
 
 # LE RENDEZ-VOUS REPORTÉ PORTE SON RANG : R1 reporté devient « R1 bis »,
@@ -136,6 +148,11 @@ ORDRE_DERNIER_RDV = (
 )
 
 
+# Les trois façons de quitter le pipe. La signature (après Rsign) en est une :
+# le dossier n'est plus travaillé, il reste dans la liste, filtre « signés ».
+STATUTS_DE_SORTIE = ("perdue", "en_pause", "signee")
+
+
 def _champ_derniere_sortie(champ: str) -> Any:
     """Champ de la dernière opportunité SORTIE du pipe de la personne, en
     sous-requête corrélée : la même ligne que celle que la réactivation
@@ -147,11 +164,11 @@ def _champ_derniere_sortie(champ: str) -> Any:
         sa.select(getattr(sortie, champ))
         .where(
             sortie.personne_id == Personne.id,
-            # Les deux sorties du pipe (perte et pause) lues d'un seul
+            # Les sorties du pipe (perte, pause, signature) lues d'un seul
             # endroit : c'est la dernière qui décrit l'état courant. Un
             # prospect perdu puis repris puis mis en pause est en pause, pas
             # perdu.
-            sortie.statut.in_(("perdue", "en_pause")),
+            sortie.statut.in_(STATUTS_DE_SORTIE),
         )
         .order_by(sortie.updated_at.desc(), sortie.id.desc())
         .limit(1)
@@ -263,6 +280,7 @@ def _requete_prospects() -> Select:
 
 def _element(
     ligne: Any,
+    agregats: dict[uuid.UUID, dict[str, Any]],
     objectifs: dict[uuid.UUID, list[str]],
     foyers: dict[uuid.UUID, list[dict[str, str | None]]] | None = None,
 ) -> dict[str, Any]:
@@ -282,6 +300,7 @@ def _element(
         "date_prochain_rdv": ligne.date_prochain_rdv,
         "heure_prochain_rdv": ligne.heure_prochain_rdv,
         "opportunite_id": ligne.opportunite_id,
+        "potentiel": agregats[personne.id],
         "statut_opportunite": ligne.statut_opportunite,
         "profil": profil_de(personne, objectifs.get(personne.id, [])),
         "photo_url": personne.photo_url,
@@ -314,6 +333,7 @@ def _lire_element(
         raise introuvable("Prospect introuvable.")
     return _element(
         ligne,
+        agregats_par_personnes(session, [personne_id]),
         bilan_foyer.objectifs_par_personne(session, utilisateur, [ligne.Personne]),
         bilan_foyer.membres_foyer_par_personne(session, utilisateur, [ligne.Personne]),
     )
@@ -455,6 +475,7 @@ def lister_prospects(
     perdus: Annotated[bool, Query()] = False,
     en_pause: Annotated[bool, Query()] = False,
     hors_pipe: Annotated[bool, Query()] = False,
+    signes: Annotated[bool, Query()] = False,
     actifs: Annotated[bool, Query()] = False,
     recherche: Annotated[str | None, Query()] = None,
     conseiller_id: Annotated[uuid.UUID | None, Query()] = None,
@@ -483,7 +504,11 @@ def lister_prospects(
     fiche). Disjointe des deux précédentes : elle n'est pas sortie du
     pipe, elle n'y est jamais entrée, et `perdus=true` ne la rend pas.
 
-    `actifs=true` : le complément des TROIS,
+    `signes=true` : les dossiers sortis du pipe par leur signature, après
+    Rsign. Disjoints des trois autres populations : ils ne sont ni perdus, ni
+    en pause, et ils sont entrés dans le pipe.
+
+    `actifs=true` : le complément des QUATRE,
     ce que l'onglet Prospects montre par défaut. Le paramètre est optionnel et
     FAUX par défaut : la liste sert toujours toute la population, le masquage
     est une vue de l'écran et non une nouvelle règle de l'API.
@@ -505,6 +530,8 @@ def lister_prospects(
         requete = requete.where(_statut_opportunite() == "en_pause")
     if hors_pipe:
         requete = requete.where(_statut_opportunite().is_(None))
+    if signes:
+        requete = requete.where(_statut_opportunite() == "signee")
     if actifs:
         # Le complément des trois précédents, la vue par défaut de l'onglet
         # Prospects : ce qui n'est pas dans le pipe ne s'y voit qu'en
@@ -529,6 +556,9 @@ def lister_prospects(
             "conseiller_nom": CONSEILLER_NOM,
             "etape": Opportunite.etape,
             "date_prochain_rdv": Opportunite.date_prochain_rdv,
+            "montant_pu": somme_potentiel("montant_pu"),
+            "montant_pp_annualise": somme_potentiel("montant_pp_annualise"),
+            "montant_ps": somme_potentiel("montant_ps"),
             "created_at": Personne.created_at,
         },
         # DERNIER AJOUT EN TÊTE : une fiche société qu'on vient de créer
@@ -560,9 +590,108 @@ def lister_prospects(
     foyers = bilan_foyer.membres_foyer_par_personne(
         session, utilisateur, personnes, references
     )
+    agregats = agregats_par_personnes(session, [personne.id for personne in personnes])
     return enveloppe_paginee(
-        [_element(ligne, objectifs, foyers) for ligne in lignes], total, pages
+        [_element(ligne, agregats, objectifs, foyers) for ligne in lignes], total, pages
     )
+
+
+def _sommer(montants: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        champ: sum((ligne[champ] for ligne in montants), start=0)
+        for champ in CHAMPS_MONTANTS
+    }
+
+
+@router.get("/crm/kanban", response_model=Kanban)
+def lire_kanban(
+    session: SessionDep,
+    utilisateur: UtilisateurDep,
+    recherche: Annotated[str | None, Query()] = None,
+    conseiller_id: Annotated[uuid.UUID | None, Query()] = None,
+    cabinet_id: Annotated[uuid.UUID | None, Query()] = None,
+    reseau_id: Annotated[uuid.UUID | None, Query()] = None,
+    date_debut: Annotated[date | None, Query()] = None,
+    date_fin: Annotated[date | None, Query()] = None,
+) -> dict[str, Any]:
+    """Le pipe commercial, non paginé. Deux populations : les totaux globaux
+    portent sur les prospects du pipe (opportunité `en_cours` ; perdus, en
+    pause et signés exclus : sinon le bandeau ne vaut plus la somme des
+    colonnes et un perdu reste compté à vie), les cartes (et donc les
+    sous-totaux de colonne) sur ceux que la recherche retient en plus.
+
+    raccourci: tout le périmètre est chargé en mémoire et les totaux sont
+    sommés en Python. Plafond : le nombre de prospects visibles d'un seul
+    tenant (l'endpoint est non paginé). Passer les totaux en agrégat SQL le
+    jour où un cabinet dépasse quelques milliers de cartes.
+
+    `date_debut` / `date_fin` : la période de l'onglet Pipe, sur l'entrée dans
+    le pipe comme la liste. Elle borne les DEUX populations : le bandeau reste
+    la somme des colonnes.
+    """
+    verifier_filtres_equipe(session, utilisateur, cabinet_id, reseau_id)
+    valider_periode(date_debut, date_fin)
+    visibles = appliquer_periode(
+        appliquer_filtres_equipe(
+            restreindre_au_perimetre(session, _requete_prospects(), utilisateur),
+            conseiller_id,
+            cabinet_id,
+            reseau_id,
+        ),
+        _entree_dans_le_pipe(),
+        date_debut,
+        date_fin,
+    ).add_columns(colonne_peut_ecrire(session, utilisateur))
+    lignes_visibles = session.execute(visibles).all()
+    agregats = agregats_par_personnes(
+        session, [ligne.Personne.id for ligne in lignes_visibles]
+    )
+
+    lignes_cartes = session.execute(
+        appliquer_recherche_par_mots(visibles, recherche, CHAMPS_RECHERCHE)
+        .where(Opportunite.id.is_not(None))
+        .order_by(
+            Opportunite.date_prochain_rdv.asc().nulls_last(),
+            Personne.nom,
+            Personne.id,
+        )
+    ).all()
+    personnes = [ligne.Personne for ligne in lignes_cartes]
+    references = bilan_foyer.references_par_foyer(session, utilisateur, personnes)
+    objectifs = bilan_foyer.objectifs_par_personne(
+        session, utilisateur, personnes, references
+    )
+    foyers = bilan_foyer.membres_foyer_par_personne(
+        session, utilisateur, personnes, references
+    )
+
+    etapes = []
+    for etape in ORDRE_DES_ETAPES:
+        cartes = [ligne for ligne in lignes_cartes if ligne.etape == etape]
+        etapes.append(
+            {
+                "etape": etape,
+                "cartes": [
+                    _element(ligne, agregats, objectifs, foyers) for ligne in cartes
+                ],
+                "totaux": _sommer(
+                    [agregats[ligne.Personne.id] for ligne in cartes]
+                ),
+            }
+        )
+
+    lignes_pipe = [
+        ligne for ligne in lignes_visibles if ligne.opportunite_id is not None
+    ]
+    montants_pipe = [agregats[ligne.Personne.id] for ligne in lignes_pipe]
+    totaux = _sommer(montants_pipe)
+    totaux["nb_contrats"] = sum(
+        1
+        for montants in montants_pipe
+        if any(montants[champ] > 0 for champ in CHAMPS_MONTANTS)
+    )
+    totaux["nb_prospects"] = len(lignes_pipe)
+    return {"etapes": etapes, "totaux": totaux}
 
 
 @router.post("/leads/{personne_id}/promotion", response_model=ElementProspect)
@@ -698,6 +827,18 @@ def changer_etape(
         motif_refus = lcbft_controle.refus_propose(session, personne.id)
         if motif_refus is not None:
             raise ErreurApi("refus_lcbft", motif_refus, 409)
+        # PAS DE R2 SANS BUSINESS : le business potentiel se saisit depuis le
+        # pipe, au déplacement, et le R2 présente la stratégie bâtie sur lui.
+        # Aucune allocation ni proposition n'est exigée : il n'y en a pas
+        # dans cette application.
+        if corps.etape_cible == "r2" and session.execute(
+            sa.select(Potentiel.id).where(Potentiel.personne_id == personne.id).limit(1)
+        ).scalar_one_or_none() is None:
+            raise ErreurApi(
+                "business_requis",
+                "Créez le business potentiel avant de passer en R2.",
+                409,
+            )
     etape_precedente = opportunite.etape
     # Pydantic a déjà rogné les espaces : une saisie blanche vaut absence.
     commentaire = corps.commentaire or None
@@ -776,6 +917,10 @@ def changer_etape(
         # Le rendez-vous quitté n'a pas eu lieu : le commentaire documente la
         # décision de reculer, il se range sur le rendez-vous à venir.
         cible.commentaire = commentaire
+    # Le journal d'estimations photographie le business à chaque transition.
+    ecrire_estimation(
+        session, personne.id, corps.etape_cible, etape_precedente, utilisateur.id
+    )
     # Aucune dérogation n'est écrite ici : une dérogation dit « quelqu'un a
     # forcé et il assume » (`force_par`). Sans geste de forçage, en écrire une
     # automatiquement mentirait sur son auteur et noierait les dérogations
@@ -934,6 +1079,12 @@ def faire_entrer_dans_le_pipe(
     personne = personne_du_perimetre(session, utilisateur, personne_id)
     if personne.statut != "prospect":
         raise ErreurApi("pas_de_pipe", "Cette personne n'est pas un prospect.", 409)
+    if corps.etape == "r_sign":
+        raise ErreurApi(
+            "etape_invalide",
+            "On n'entre pas dans le pipe à l'étape Rsign : choisir R-1 à R2.",
+            422,
+        )
     # AUCUNE opportunité, jamais : ni en cours, ni sortie. Une sortie se
     # réactive, elle ne se recrée pas : sinon deux lignes
     # coexisteraient et l'historique de la perte serait perdu.
@@ -1003,11 +1154,19 @@ def reactiver_prospect(
         sa.select(Opportunite)
         .where(
             Opportunite.personne_id == personne.id,
-            Opportunite.statut.in_(("perdue", "en_pause")),
+            Opportunite.statut.in_(STATUTS_DE_SORTIE),
         )
         .order_by(Opportunite.updated_at.desc(), Opportunite.id.desc())
         .limit(1)
     ).scalar_one_or_none()
+    if sortie is not None and sortie.statut == "signee":
+        # Une signature n'est pas une sortie qu'on annule : le dossier est
+        # gagné, il ne revient pas dans le pipe par la reprise.
+        raise ErreurApi(
+            "dossier_signe",
+            "Ce dossier est signé : il ne se remet pas dans le pipe.",
+            409,
+        )
     if sortie is None:
         raise ErreurApi(
             "pas_de_pipe",
@@ -1036,6 +1195,55 @@ def reactiver_prospect(
         reprogrammer_rappel_apres_report(
             session, personne, dernier, expediteur_id=utilisateur.id
         )
+    session.commit()
+    return _lire_element(session, utilisateur, personne_id)
+
+
+@router.post("/prospects/{personne_id}/signature", response_model=ElementProspect)
+def signer_dossier(
+    session: SessionDep,
+    utilisateur: UtilisateurDep,
+    personne_id: uuid.UUID,
+    corps: CorpsSignature,
+) -> dict[str, Any]:
+    """La signature après Rsign : le dossier est marqué signé (gagné) et sort
+    du pipe (`sortie_pipe.signer_et_sortir`). Ni client ni affaire : la
+    personne reste un prospect, la liste la retrouve par `signes=true`.
+
+    Toutes les règles sont vérifiées avant la première écriture, un refus ne
+    laisse donc rien derrière lui. La date est celle d'une signature déjà
+    faite : une date future est une incohérence (422, comme partout où une
+    signature se constate)."""
+    horloge.refuser_date_future(corps.date_signature, "date_signature")
+    personne = personne_du_perimetre(session, utilisateur, personne_id)
+    # Verrou de ligne : deux signatures concurrentes lisent la même
+    # opportunité en cours ; la seconde attend, puis ne la trouve plus.
+    opportunite = session.execute(
+        sa.select(Opportunite)
+        .where(Opportunite.personne_id == personne.id, Opportunite.statut == "en_cours")
+        .with_for_update()
+    ).scalar_one_or_none()
+    if opportunite is None:
+        raise ErreurApi(
+            "pas_de_pipe", "Aucune opportunité en cours pour cette personne.", 409
+        )
+    if opportunite.etape != "r_sign":
+        raise ErreurApi(
+            "etape_invalide",
+            "La signature n'est possible qu'à l'étape Rsign.",
+            409,
+            {"etape": opportunite.etape},
+        )
+    # Un refus d'accompagnement proposé par le LCB-FT bloque la signature
+    # comme il bloque l'avancée : on ne signe pas tant qu'un humain n'a pas
+    # tranché par un nouveau contrôle.
+    motif_refus = lcbft_controle.refus_propose(session, personne.id)
+    if motif_refus is not None:
+        raise ErreurApi("refus_lcbft", motif_refus, 409)
+    sortie_pipe.signer_et_sortir(
+        session, personne, opportunite, corps.date_signature,
+        corps.commentaire or None, utilisateur.id,
+    )
     session.commit()
     return _lire_element(session, utilisateur, personne_id)
 

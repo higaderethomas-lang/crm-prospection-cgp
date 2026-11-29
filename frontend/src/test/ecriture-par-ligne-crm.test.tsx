@@ -36,7 +36,7 @@ function prospect(id: string, prenom: string, nom: string, peut_ecrire: boolean)
   return {
     id, civilite: "M.", nom, prenom, telephone: null, email: null,
     conseiller_id: null, conseiller_nom: null, etape: "r0", date_prochain_rdv: null,
-    heure_prochain_rdv: null, opportunite_id: `o-${id}`,
+    heure_prochain_rdv: null, potentiel: { montant_pu: 0, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 }, opportunite_id: `o-${id}`,
     statut_opportunite: "en_cours", date_relance: null,
     profil: { objectifs: [] }, photo_url: null, rdv_manque: false,
     issue_perte: null, commentaire_perte: null, derogation_conformite: false,

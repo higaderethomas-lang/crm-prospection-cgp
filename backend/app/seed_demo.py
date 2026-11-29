@@ -9,9 +9,13 @@ Idempotent : identifiants fixes, ce qui existe déjà n'est pas recréé. Pose :
 - le compte `demo@exemple.fr`, mot de passe `Demo-CRM-2026`, titulaire du
   cabinet (le mot de passe est remis à cette valeur à chaque passage) ;
 - une vingtaine de leads à différents statuts d'appel ;
-- cinq prospects aux étapes R-1, R0 et R1, dont deux avec un bilan
-  patrimonial partiellement rempli ;
-- deux sociétés liées à leur dirigeant (bénéficiaire effectif).
+- des prospects sur chacune des cinq étapes du pipe (R-1, R0, R1, R2,
+  Rsign), dont deux avec un bilan patrimonial partiellement rempli, un
+  business potentiel saisi (PU, PP, PS) et un dossier déjà signé ;
+- deux sociétés liées à leur dirigeant (bénéficiaire effectif) ;
+- la conformité du cabinet : agréments COA et carte T déclarés, une liste
+  d'assureurs, des pièces validées, une à valider, une archivée (fichiers
+  PDF factices écrits sur disque par `stockage_documents`).
 
 Noms courants, téléphones en 06 00 00 00 xx, emails en @exemple.fr : aucune
 donnée réelle. Refuse toute base non locale (`exiger_base_locale`).
@@ -26,9 +30,11 @@ from sqlalchemy.orm import Session as SessionSql
 
 from app.auth import hacher_mot_de_passe
 from app.db import Session, exiger_base_locale
-from app.models.activite import AppelLead, RendezVous
+from app.models.activite import AppelLead, Potentiel, RendezVous
+from app.models.conformite_cabinet import Assureur, PieceCabinet
 from app.models.crm import BeneficiaireEffectif, FichePatrimoniale, Opportunite, Personne
 from app.models.organisation import Cabinet, Reseau, Utilisateur, UtilisateurCabinet
+from app.services import stockage_documents
 from app.services.horloge import aujourdhui_paris
 
 EMAIL_DEMO = "demo@exemple.fr"
@@ -199,14 +205,49 @@ BILAN_LEMAIRE: dict[str, Any] = {
     "nbParts": "1",
 }
 
-# (n, prénom, nom, civilité, étape, bilan, profession)
+# (n, prénom, nom, civilité, étape, bilan, profession). L'étape « signe »
+# est celle d'un dossier sorti du pipe après Rsign (opportunité signée).
 PROSPECTS: list[tuple[int, str, str, str, str, dict | None, str]] = [
     (50, "Pierre", "Martin", "M.", "r1", BILAN_MARTIN, "Dirigeant de société"),
     (52, "Nathalie", "Lemaire", "Mme", "r1", BILAN_LEMAIRE, "Kinésithérapeute"),
     (53, "François", "Garnier", "M.", "r0", None, "Gérant"),
     (54, "Élise", "Faure", "Mme", "r0", None, "Notaire"),
     (55, "Vincent", "Rousseau", "M.", "r_moins_1", None, "Ingénieur"),
+    (56, "Camille", "Bertrand", "Mme", "r2", None, "Pharmacienne"),
+    (57, "Julien", "Moreau", "M.", "r2", None, "Architecte"),
+    (58, "Sophie", "Lambert", "Mme", "r_sign", None, "Chirurgienne-dentiste"),
+    (59, "Antoine", "Girard", "M.", "signe", None, "Expert-comptable"),
 ]
+
+# Business potentiel saisi : (n du prospect, domaine, PU, PP annualisée, PS).
+POTENTIELS: list[tuple[int, str, int, int, int]] = [
+    (50, "epargne", 150_000, 0, 50_000),
+    (50, "retraite", 0, 6_000, 0),
+    (52, "retraite", 0, 4_800, 0),
+    (53, "epargne", 40_000, 0, 0),
+    (56, "epargne", 200_000, 0, 30_000),
+    (57, "retraite", 20_000, 3_600, 0),
+    (58, "epargne", 300_000, 0, 100_000),
+    (59, "epargne", 120_000, 2_400, 0),
+]
+
+# Rendez-vous de l'étape courante (le type que pose le pipe).
+TYPE_RDV_PAR_ETAPE = {
+    "r_moins_1": "presentation", "r0": "presentation", "r1": "bilan_patrimonial",
+    "r2": "allocation", "r_sign": "signature",
+}
+
+ASSUREURS: tuple[str, ...] = (
+    "Assurances du Littoral", "Vie Exemple Mutuelle", "Prévoyance des Coteaux",
+)
+
+# Un PDF minimal, lisible par tout lecteur : les pièces de démonstration.
+PDF_FACTICE = (
+    b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+    b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+    b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\n"
+    b"trailer<</Root 1 0 R>>\n%%EOF\n"
+)
 
 # (n, raison sociale, dirigeant (n du prospect), part détenue)
 SOCIETES: list[tuple[int, str, int, str]] = [
@@ -291,20 +332,32 @@ def _prospects(session: SessionSql, maintenant: datetime) -> int:
         )
         session.add(personne)
         session.flush()
-        prochain = aujourdhui_paris() + timedelta(days=n % 10 + 2)
+        signe = etape == "signe"
+        prochain = None if signe else aujourdhui_paris() + timedelta(days=n % 10 + 2)
         opportunite = Opportunite(
             personne_id=personne.id, conseiller_id=ID_UTILISATEUR,
-            etape=etape, statut="en_cours", date_prochain_rdv=prochain,
+            etape="r_sign" if signe else etape,
+            statut="signee" if signe else "en_cours", date_prochain_rdv=prochain,
         )
         session.add(opportunite)
         session.flush()
         session.add(
             RendezVous(
                 opportunite_id=opportunite.id,
-                type="bilan_patrimonial" if etape == "r1" else "presentation",
-                date_prevue=prochain, statut="planifie", auteur_id=ID_UTILISATEUR,
+                type="signature" if signe else TYPE_RDV_PAR_ETAPE[etape],
+                date_prevue=prochain or aujourdhui_paris() - timedelta(days=3),
+                statut="honore" if signe else "planifie", auteur_id=ID_UTILISATEUR,
             )
         )
+        for rang, (cible, domaine, pu, pp, ps) in enumerate(POTENTIELS):
+            if cible == n:
+                session.add(
+                    Potentiel(
+                        id=_id(500 + rang), personne_id=personne.id, domaine=domaine,
+                        montant_pu=Decimal(pu), montant_pp_annualise=Decimal(pp),
+                        montant_ps=Decimal(ps), auteur_id=ID_UTILISATEUR,
+                    )
+                )
         if bilan is not None:
             session.add(FichePatrimoniale(personne_id=personne.id, donnees=bilan))
         crees += 1
@@ -334,6 +387,62 @@ def _societes(session: SessionSql) -> int:
     return crees
 
 
+def _piece(
+    session: SessionSql, n: int, type_piece: str, etat: str, maintenant: datetime, **champs: Any
+) -> bool:
+    if session.get(PieceCabinet, _id(n)) is not None:
+        return False
+    cle = stockage_documents.enregistrer_piece_cabinet(_id(n), PDF_FACTICE, "application/pdf")
+    valide = etat in ("validee", "archivee")
+    session.add(
+        PieceCabinet(
+            id=_id(n), cabinet_id=ID_CABINET, type_piece=type_piece, etat=etat,
+            fichier_cle=cle, nom_fichier=f"{type_piece}.pdf", mime="application/pdf",
+            taille_octets=len(PDF_FACTICE), depose_par=ID_UTILISATEUR,
+            valide_par=ID_UTILISATEUR if valide else None,
+            valide_le=maintenant - timedelta(days=30) if valide else None,
+            archivee_le=maintenant - timedelta(days=10) if etat == "archivee" else None,
+            **champs,
+        )
+    )
+    session.flush()
+    return True
+
+
+def _conformite_cabinet(session: SessionSql, maintenant: datetime) -> int:
+    """Agréments déclarés, liste d'assureurs et pièces dans divers états :
+    deux validées, une lue à valider, une archivée (remplacée)."""
+    cabinet = session.get(Cabinet, ID_CABINET)
+    if cabinet.agrements_declares_le is None:
+        cabinet.agrement_coa = True
+        cabinet.agrement_carte_t = True
+        cabinet.categorie_orias_assurance = "coa"
+        cabinet.association = "autre"
+        cabinet.agrements_declares_le = maintenant
+    for rang, nom in enumerate(ASSUREURS):
+        if session.get(Assureur, _id(400 + rang)) is None:
+            session.add(Assureur(id=_id(400 + rang), cabinet_id=ID_CABINET, nom=nom))
+    session.flush()
+    aujourd_hui = aujourdhui_paris()
+    rc = {
+        "assureur": "Assurances du Littoral", "numero_police": "RC-0001",
+        "montant_sinistre": 1_600_000, "montant_annee": 2_300_000,
+    }
+    creees = [
+        _piece(session, 300, "kbis", "validee", maintenant,
+               date_document=aujourd_hui - timedelta(days=20),
+               date_expiration=aujourd_hui + timedelta(days=345)),
+        _piece(session, 301, "rc_pro", "archivee", maintenant, valeurs=rc,
+               date_expiration=aujourd_hui - timedelta(days=15)),
+        _piece(session, 302, "rc_pro", "validee", maintenant, valeurs=rc, valeurs_lues=rc,
+               date_document=aujourd_hui - timedelta(days=14),
+               date_expiration=aujourd_hui + timedelta(days=20)),
+        _piece(session, 303, "attestation_orias", "lue", maintenant,
+               valeurs_lues={"numero_orias": "00000000"}),
+    ]
+    return sum(creees)
+
+
 def semer(session: SessionSql) -> dict[str, int]:
     maintenant = datetime.now(timezone.utc)
     _socle(session)
@@ -341,6 +450,7 @@ def semer(session: SessionSql) -> dict[str, int]:
         "leads": _leads(session, maintenant),
         "prospects": _prospects(session, maintenant),
         "societes": _societes(session),
+        "pieces_cabinet": _conformite_cabinet(session, maintenant),
     }
 
 
@@ -351,7 +461,8 @@ def main() -> None:
         session.commit()
     print(
         f"Démo prête : {bilan['leads']} lead(s), {bilan['prospects']} prospect(s), "
-        f"{bilan['societes']} société(s) créés. Connexion : {EMAIL_DEMO} / {MOT_DE_PASSE_DEMO}"
+        f"{bilan['societes']} société(s), {bilan['pieces_cabinet']} pièce(s) cabinet "
+        f"créés. Connexion : {EMAIL_DEMO} / {MOT_DE_PASSE_DEMO}"
     )
 
 

@@ -138,6 +138,7 @@ import { clesCrm, useEtatLienDepot } from "@/hooks/useCrm";
 import { useAncreSection } from "@/hooks/useAncreSection";
 import { EcritureDuDossier, useEcritureDossier } from "@/hooks/useMoi";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BusinessPotentielSection } from "@/components/crm/BusinessPotentielSection";
 import { GesteFoyerContext, invaliderFoyer, useFoyer } from "@/hooks/useFoyer";
 import {
   consignerVisiteFiche, lireVisiteFiche, nbPiecesNouvelles,
@@ -7028,6 +7029,17 @@ export default function FicheClient() {
               />
               )}
               </ParMembre>
+              {/* LE BUSINESS POTENTIEL DU PIPE, saisi à la main : ce que le
+                  conseiller pense vendre. La même modale que la carte du
+                  kanban et la liste Prospects. Un lead n'en a pas : il entre
+                  d'abord dans le pipe. */}
+              {!presentation && (
+                <ParMembre membres={membresDesSections} filtre={(m) => statutDuMembre(m.personne_id) !== "lead"}>
+                  {(membre) => (
+                    <BusinessPotentielSection clientId={membre.personne_id} ecriture={ecritureDossier} />
+                  )}
+                </ParMembre>
+              )}
               {/* Le parcours réglementaire n'est pas dans cet onglet mais dans
                   « Dossier réglementaire » : il suit
                   les rendez-vous R0/R1/R2, mais c'est du réglementaire. */}

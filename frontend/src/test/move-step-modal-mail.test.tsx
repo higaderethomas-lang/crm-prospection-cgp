@@ -14,6 +14,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { MoveStepModal } from "@/components/crm/MoveStepModal";
+import * as api from "@/lib/api";
 import * as apiConformite from "@/lib/api-conformite";
 import * as apiReglages from "@/lib/api-reglages";
 import * as apiAgenda from "@/lib/api-agenda";
@@ -45,6 +46,9 @@ beforeEach(() => {
   // La modale d'avancement lit les business potentiels de la fiche :
   // une ligne ouverte, pour que la saisie ouverte d'office ne recouvre pas
   // ce que ce test juge.
+  vi.spyOn(api, "listerPotentiels").mockResolvedValue({
+    elements: [{ id: "bp1", domaine: "epargne", montant_pu: 50000, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 }],
+  } as never);
   // Les rappels de conformité viennent du serveur :
   // doublés vides, le repli local sert et les assertions existantes tiennent.
   vi.spyOn(apiConformite, "rappelsMailConformite").mockResolvedValue({ lignes: {} });
@@ -75,6 +79,7 @@ function prospect(surcharges: Record<string, unknown> = {}): Prospect {
     etape: "r0",
     date_prochain_rdv: null,
     heure_prochain_rdv: null,
+    potentiel: { montant_pu: 0, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 },
     opportunite_id: "o1",
     profil: { objectifs: [] },
     photo_url: null,

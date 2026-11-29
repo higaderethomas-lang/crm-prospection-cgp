@@ -157,6 +157,8 @@ ETAPE_DU_TYPE_DE_RENDEZ_VOUS = {
     "presentation": "R-1",
     "bilan_patrimonial": "R0",
     "strategie": "R1",
+    "allocation": "R2",
+    "signature": "Rsign",
 }
 DUREE_RENDEZ_VOUS_CRM_MINUTES = 60
 

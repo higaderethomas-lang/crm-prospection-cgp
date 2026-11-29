@@ -36,11 +36,12 @@ TitreRendezVous = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=LONGUEUR_MAX_TITRE_RENDEZ_VOUS)
 ]
 
-Etape = Literal["r_moins_1", "r0", "r1"]
+Etape = Literal["r_moins_1", "r0", "r1", "r2", "r_sign"]
 Civilite = Literal["M.", "Mme"]
-# État de pipe exposé par la liste. `signee` n'y figure pas : la
-# signature bascule la personne en client, elle quitte cet écran.
-StatutOpportunite = Literal["en_cours", "perdue", "en_pause"]
+# État de pipe exposé par la liste. `signee` : le dossier est sorti du pipe
+# par sa signature (après Rsign) ; la personne reste un prospect, retrouvable
+# par le filtre « signés ».
+StatutOpportunite = Literal["en_cours", "perdue", "en_pause", "signee"]
 # Taxonomie de la sortie du pipe.
 MotifPerte = Literal["pas_interesse", "hors_cible", "autre"]
 # La perte se qualifie, définitive ou simple report.
@@ -68,7 +69,17 @@ Origine = Literal[
 
 # Ordre du pipe, donc ordre des colonnes du kanban et référence
 # d'adjacence du changement d'étape.
-ORDRE_DES_ETAPES: tuple[Etape, ...] = ("r_moins_1", "r0", "r1")
+ORDRE_DES_ETAPES: tuple[Etape, ...] = ("r_moins_1", "r0", "r1", "r2", "r_sign")
+
+
+class Montants(BaseModel):
+    """Les quatre montants agrégés, en nombres JSON (jamais de chaînes, d'où
+    `float` et non `Decimal`, que Pydantic sérialiserait en chaîne)."""
+
+    montant_pu: float
+    montant_pp_annualise: float
+    montant_ps: float
+    prime_annuelle_ht: float
 
 
 class MembreFoyerNomme(BaseModel):
@@ -97,10 +108,13 @@ class ElementProspect(BaseModel):
     # Heure optionnelle, écrasée avec la date.
     heure_prochain_rdv: time | None
     opportunite_id: uuid.UUID | None
+    # Le business potentiel saisi, agrégé sur toutes les lignes de la
+    # personne (zéros sans ligne).
+    potentiel: Montants
     # L'état de pipe se LIT, il ne se déduit pas de
     # `opportunite_id is None`. `en_cours` = dans le pipe, `perdue` = sortie
-    # par la perte, `en_pause` = sortie par la pause,
-    # `null` = la personne n'a jamais eu d'opportunité (conjoint créé depuis
+    # par la perte, `en_pause` = sortie par la pause, `signee` = sortie par
+    # la signature, `null` = la personne n'a jamais eu d'opportunité (conjoint créé depuis
     # un foyer) et n'est donc PAS perdue.
     statut_opportunite: StatutOpportunite | None
     # La date à laquelle on reprend le prospect mis en pause. Nulle
@@ -141,6 +155,30 @@ class ListeProspects(BaseModel):
     total: int
     page: int
     par_page: int
+
+
+class ColonneKanban(BaseModel):
+    etape: Etape
+    cartes: list[ElementProspect]
+    totaux: Montants
+
+
+class TotauxKanban(Montants):
+    nb_contrats: int
+    nb_prospects: int
+
+
+class Kanban(BaseModel):
+    etapes: list[ColonneKanban]
+    totaux: TotauxKanban
+
+
+class CorpsSignature(BaseModel):
+    """Le dossier est signé : il sort du pipe (après Rsign), sans client ni
+    affaire. La date est celle de la signature constatée, jamais future."""
+
+    date_signature: date
+    commentaire: Commentaire | None = None
 
 
 class CorpsPromotion(BaseModel):
@@ -257,7 +295,7 @@ class CorpsNoShow(BaseModel):
 
 
 TypeRendezVous = Literal[
-    "presentation", "bilan_patrimonial", "strategie",
+    "presentation", "bilan_patrimonial", "strategie", "allocation", "signature",
     # Hors pipe : posés depuis la fiche, jamais par une action du pipe.
     "appel", "autre",
 ]

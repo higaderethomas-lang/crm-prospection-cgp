@@ -16,6 +16,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
 import { MoveStepModal } from "@/components/crm/MoveStepModal";
+import * as api from "@/lib/api";
 import * as apiConformite from "@/lib/api-conformite";
 import type { Prospect } from "@/lib/api-types";
 
@@ -66,6 +67,7 @@ function prospect(): Prospect {
     telephone: null, email: "paul@exemple.fr", conseiller_id: null,
     conseiller_nom: null, etape: "r_moins_1", date_prochain_rdv: null,
     heure_prochain_rdv: null,
+    potentiel: { montant_pu: 0, montant_pp_annualise: 0, montant_ps: 0, prime_annuelle_ht: 0 },
     opportunite_id: "o1", statut_opportunite: "en_cours", date_relance: null,
     profil: { objectifs: [] }, photo_url: null,
     rdv_manque: false, issue_perte: null, commentaire_perte: null,
@@ -116,6 +118,9 @@ beforeEach(() => {
   // Les rappels de conformité viennent du serveur : doublés
   // vides pour la garde fetch, le repli local sert.
   vi.spyOn(apiConformite, "rappelsMailConformite").mockResolvedValue({ lignes: {} });
+  // La modale d'avancement lit les business potentiels de la fiche : une
+  // fiche sans ligne.
+  vi.spyOn(api, "listerPotentiels").mockResolvedValue({ elements: [] } as never);
   envoyerMailMock.mockReset();
   envoyerMailMock.mockResolvedValue({ agenda: null });
 });

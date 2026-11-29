@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session as SessionSql
 from app.models.crm import Personne
 from app.models.organisation import Cabinet, Utilisateur
 from app.services import bilan_foyer
+from app.services.assureurs import assureurs_actifs
 from app.services.horloge import aujourdhui_paris
 from app.services.personnes import nom_affichage_py
 from app.services.rapports import der, mentions
@@ -62,6 +63,11 @@ def rassembler(
             nom_affichage_py(conseiller.prenom, conseiller.nom) if conseiller else ""
         ),
         cabinet=mentions.depuis_cabinet(cabinet),
+        assureurs=(
+            tuple(a.nom for a in assureurs_actifs(session, cabinet.id))
+            if cabinet is not None
+            else ()
+        ),
         date_edition=au,
         lieu=ville(cabinet.adresse if cabinet else None),
         # Le bilan COMPOSÉ du foyer : les objectifs sont une clé

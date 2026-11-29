@@ -74,7 +74,7 @@ TYPES_JAMAIS_RETENUS = frozenset({
 # Automatiques : posés par la machine. Ils ne partent qu'entre 8h et 20h à
 # Paris, et sous le plafond de leur expéditeur ; retenus, ils restent
 # `en_attente` et partent au passage suivant.
-TYPES_AUTOMATIQUES = frozenset({"relance_pieces"})
+TYPES_AUTOMATIQUES = frozenset({"relance_pieces", "alerte_conformite_cabinet"})
 
 # Le plafond d'envoi par expéditeur, compté sur les lignes `envoye` de sa boîte
 # en fenêtre GLISSANTE. Google Workspace refuse au-delà de 2 000 messages par
@@ -115,9 +115,9 @@ def _sans_objet(session: SessionSql, ligne: EmailProgramme) -> bool:
     )
 
 
-# Les types destinés au CLIENT : tous. Un type neuf est présumé destiné au
-# client.
-TYPES_VERS_LE_CLIENT = TYPES_JAMAIS_RETENUS | TYPES_AUTOMATIQUES
+# Les types destinés au CLIENT : tous, sauf l'alerte de conformité du cabinet,
+# qui s'adresse à ses utilisateurs. Un type neuf est présumé destiné au client.
+TYPES_VERS_LE_CLIENT = (TYPES_JAMAIS_RETENUS | TYPES_AUTOMATIQUES) - {"alerte_conformite_cabinet"}
 
 
 def _vers_une_adresse_du_cabinet(session: SessionSql, ligne: EmailProgramme) -> bool:

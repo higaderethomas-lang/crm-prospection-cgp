@@ -82,13 +82,15 @@ VARIABLES_ACCEPTEES: dict[str, str] = VARIABLES | VARIABLES_HERITEES
 # (`app/services/relances_pieces.py`), un texte libre ne saurait pas où la
 # poser.
 CLES: tuple[str, ...] = (
-    "r_moins_1", "r0", "r1", "rappel_veille",
+    "r_moins_1", "r0", "r1", "r2", "r_sign", "rappel_veille",
 )
 
 LIBELLES: dict[str, str] = {
     "r_moins_1": "Confirmation du R-1 (prise de contact)",
     "r0": "Confirmation du R0 (bilan patrimonial)",
     "r1": "Confirmation du R1 (préconisation)",
+    "r2": "Confirmation du R2 (mise en place)",
+    "r_sign": "Confirmation du Rsign (souscription)",
     "rappel_veille": "Rappel de la veille (toutes étapes)",
 }
 
