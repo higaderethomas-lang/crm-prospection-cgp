@@ -1,0 +1,30 @@
+# Postgres local du CRM Prospection. Rien d'autre : l'API tourne hors Docker.
+# Identifiants de développement jetables (crm / crm), pas des secrets.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: crm-prospection-postgres
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: crm
+      POSTGRES_DB: crm_prospection
+    ports:
+      - "5440:5432"
+    volumes:
+      - crm_prospection_donnees:/var/lib/postgresql/data
+      # Crée la base des tests au premier démarrage du volume.
+      - ./backend/docker/initdb:/docker-entrypoint-initdb.d:ro
+    # Réseau bridge par défaut de Docker : évite de créer un réseau dédié
+    # (les pools d'adresses de Docker Desktop s'épuisent vite).
+    network_mode: bridge
+    cpus: 1
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d crm_prospection"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  crm_prospection_donnees:

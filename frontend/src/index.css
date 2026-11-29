@@ -1,0 +1,681 @@
+/* Polices système : aucune police de marque chargée (`tailwind.config.ts`). */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* LE RAIL S'ÉTALE SUR LA HAUTEUR DE L'ÉCRAN : pas de bloc inutilisé en
+       bas, et pas de défilement pour voir la dernière entrée. Hauteur du rail
+       déployé,
+       compte administrateur (onze entrées et Réglages, trois groupes) :
+       244 px fixes + 12 entrées + 2 écarts de groupe. L'entrée prend ce qui
+       reste avec des écarts de 24 px, entre 32 et 40 px ; l'écart prend ce
+       qui reste ensuite, entre 8 et 24 px, 12 px gardés sous Réglages.
+       À 1280x800 (676 px utiles) : 32 et 18 px, 664 px. Garde :
+       `hauteur-navigation.test.tsx`, qui recalcule ces deux formules. */
+    --rail-ligne: clamp(2rem, calc((100svh - 304px) / 12), 2.5rem);
+    --rail-groupe: clamp(0.5rem, calc((100svh - 256px - 12 * var(--rail-ligne)) / 2), 1.5rem);
+    /* PASTILLES DE STATUT DES LEADS (maquette du fichier de phoning) : cinq
+       tons, un fond et un texte chacun. Le clair reprend
+       les valeurs de la maquette ; le sombre garde la teinte et inverse la
+       luminosité pour que le texte reste lisible sur fond de carte. */
+    --st-gray: oklch(0.93 0.005 160); --st-gray-fg: oklch(0.45 0.01 160);
+    --st-amber: oklch(0.94 0.06 85); --st-amber-fg: oklch(0.5 0.11 65);
+    --st-blue: oklch(0.93 0.04 245); --st-blue-fg: oklch(0.45 0.13 250);
+    --st-green: oklch(0.92 0.06 155); --st-green-fg: oklch(0.42 0.1 155);
+    --st-red: oklch(0.93 0.04 25); --st-red-fg: oklch(0.5 0.17 25);
+    /* Tuiles d'icône des blocs de la fiche lead : beige et vert. */
+    --tuile-beige: oklch(0.95 0.013 80); --tuile-beige-fg: oklch(0.53 0.07 70);
+    --tuile-verte: oklch(0.94 0.01 165); --tuile-verte-fg: oklch(0.36 0.04 172);
+    /* Paliers de la pastille de taille du kanban (gamme « plein puis
+       teintes ») : vert nuit plein, sauge, brume. Que du vert. */
+    --palier-tres-gros: 222 45% 13%; --palier-tres-gros-fg: 0 0% 100%;
+    --palier-gros: 222 38% 34%; --palier-gros-fg: 0 0% 100%;
+    --palier-moyen: 222 35% 72%; --palier-moyen-fg: 222 41% 15%;
+    --palier-petit: 222 30% 90%; --palier-petit-fg: 222 35% 25%;
+    /* Jetons de la charte */
+    /* Verre « Givre » : le fond de l'app est le dégradé atmosphérique
+       `.marque-atmosphere`, les surfaces deviennent translucides bordées
+       d'un liseré blanc. --background reste le socle uni sous le dégradé
+       et la teinte de repli des écrans qui ne le posent pas. */
+    --background: 220 12% 97%;
+    --foreground: 0 0% 0%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 0%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 0%;
+
+    --primary: 222 41% 15%;
+    --primary-foreground: 220 13% 92%;
+
+    --secondary: 220 13% 86%;
+    --secondary-foreground: 222 41% 15%;
+
+    --muted: 220 10% 90%;
+    --muted-foreground: 0 0% 40%;
+
+    --accent: 214 51% 64%;
+    --accent-foreground: 0 0% 0%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 220 7% 85%;
+    --input: 220 7% 85%;
+    /* Anneau de focus : l'or de charte (35 51% 64%) ne ferait
+       que 2,1:1 sur le blanc des cartes, sous le 3:1 d'un indicateur non
+       textuel ; au clavier, on ne verrait pas où l'on est. Même teinte, même
+       saturation, luminosité de `--marque-gold-texte`. En sombre, l'or clair
+       reste lisible et ne bouge pas. */
+    --ring: 214 51% 34%;
+
+    --radius: 0.625rem;
+    /* Rayon des cartes : 18 px, plus
+       généreux que --radius, qui reste celui des champs et des menus. */
+    --radius-card: 1.125rem;
+
+    /* Le fond du rail : bleu nuit. */
+    --sidebar-background: 222 41% 15.3%;
+    --sidebar-foreground: 220 13% 86%;
+    --sidebar-primary: 214 51% 64%;
+    --sidebar-primary-foreground: 0 0% 0%;
+    --sidebar-accent: 222 35% 22%;
+    --sidebar-accent-foreground: 220 13% 92%;
+    --sidebar-border: 222 30% 20%;
+    /* Volontairement PAS aligné sur `--ring` : le rail reste
+       vert foncé en thème clair. L'or clair y fait environ 6:1 ; l'or foncé
+       de `--ring` n'y ferait que 2,2:1, sous le 3:1 d'un anneau de focus. */
+    --sidebar-ring: 214 51% 64%;
+
+    /* Jetons propres à l'application */
+    --marque-gold: 214 51% 64%;
+    --marque-gold-light: 214 51% 74%;
+    --marque-green: 222 41% 15%;
+    --marque-green-light: 222 35% 25%;
+    --marque-beige: 220 13% 86%;
+    --marque-beige-warm: 220 10% 80%;
+    --marque-success: 222 45% 35%;
+    --marque-warning: 35 60% 55%;
+    --marque-info: 222 30% 30%;
+    /* Accents de données : la structure suit le thème, ces deux couleurs
+       portent les barres, variations et étapes. */
+    --kpi-vert: 163 81% 30%;
+    --kpi-or: 38 72% 42%;
+    /* Une couleur fixe par classe d'actifs de
+       la synthèse du patrimoine, prise dans la palette (bleu nuit, bleu
+       et leurs nuances). Au rang, Disponibilités et Épargne retraite
+       tomberaient sur l'or et l'alerte, deux beiges indiscernables. */
+    --classe-immobilier: 222 41% 15%;
+    --classe-disponibilites: 214 51% 64%;
+    --classe-supports: 222 45% 35%;
+    --classe-retraite: 214 45% 36%;
+    --classe-alternatifs: 0 0% 50%;
+    --classe-societes: 222 22% 52%;
+
+    /* Texte des badges, posé sur l'aplat de la même couleur à 12 %.
+       Écrire la couleur de charte sur son propre aplat donnait 1,97:1 pour le
+       doré, 2,29:1 pour l'alerte, 3,98:1 pour le succès : sous le minimum
+       lisible (4,5:1 à 12 px), et ces badges portent l'information des écrans
+       (mode de rémunération, statut). Même teinte, même saturation, seule la
+       luminosité descend : les aplats et la charte ne bougent pas, le texte
+       devient lisible. */
+    --marque-gold-texte: 214 51% 34%;
+    --marque-success-texte: 222 45% 30%;
+    --marque-warning-texte: 35 60% 34%;
+    --marque-destructive-texte: 0 72% 40%;
+
+    --gradient-gold: linear-gradient(135deg, hsl(214 51% 64%), hsl(214 60% 72%));
+    --gradient-green: linear-gradient(135deg, hsl(222 41% 15%), hsl(222 35% 22%));
+    /* Ombres des surfaces : deux niveaux, contact net + portée large et
+       diffuse, teintée du vert charte plutôt que du noir : la profondeur
+       douce des références. C'est toujours l'ombre qui détache la carte, le
+       liseré blanc ne fait que la cercler. */
+    /* Renforcées : sur les
+       surfaces translucides, l'ombre est le seul séparateur restant, elle
+       doit se voir : contact et portée montent d'un cran. */
+    --shadow-card: 0 2px 4px 0 hsl(222 35% 20% / 0.08), 0 16px 40px -18px hsl(222 35% 20% / 0.22);
+    --shadow-card-hover: 0 3px 6px 0 hsl(222 35% 20% / 0.1), 0 24px 52px -18px hsl(222 35% 20% / 0.3);
+    /* Bordure de verre : le liseré blanc translucide des surfaces Givre. */
+    --verre-bord: hsl(0 0% 100% / 0.7);
+    /* Ombre portée de la pilule d'action principale, vert profond inversé.
+       La variante or reste disponible. */
+    --shadow-pilule: 0 6px 18px -8px hsl(222 41% 18% / 0.5);
+    --shadow-pilule-or: 0 6px 18px -8px hsl(214 51% 44% / 0.55);
+    /* Ombres des surfaces flottantes. Modales et tiroirs
+       porteraient sinon `shadow-lg`, l'ombre noire générique de Tailwind, plus
+       courte que celle d'une carte posée (portée 40 px) : la fenêtre la plus
+       haute de l'écran paraîtrait la plus basse. Même teinte verte que
+       `--shadow-card`, une portée au-dessus pour les fenêtres, une portée
+       en dessous pour les menus, sélecteurs et infobulles. */
+    --shadow-flottant: 0 4px 8px 0 hsl(222 35% 20% / 0.08), 0 28px 64px -16px hsl(222 35% 20% / 0.32);
+    --shadow-menu: 0 2px 6px 0 hsl(222 35% 20% / 0.08), 0 12px 32px -12px hsl(222 35% 20% / 0.24);
+  }
+
+  .dark {
+    --st-gray: oklch(0.3 0.01 160); --st-gray-fg: oklch(0.85 0.01 160);
+    --st-amber: oklch(0.32 0.05 85); --st-amber-fg: oklch(0.86 0.1 85);
+    --st-blue: oklch(0.3 0.06 245); --st-blue-fg: oklch(0.84 0.09 245);
+    --st-green: oklch(0.3 0.06 155); --st-green-fg: oklch(0.84 0.1 155);
+    --st-red: oklch(0.3 0.07 25); --st-red-fg: oklch(0.82 0.11 25);
+    --tuile-beige: oklch(0.32 0.025 75); --tuile-beige-fg: oklch(0.8 0.07 75);
+    --tuile-verte: oklch(0.31 0.02 165); --tuile-verte-fg: oklch(0.82 0.05 165);
+    /* En sombre, le très gros dossier (5M€ et +) est le plus lumineux de la carte. */
+    --palier-tres-gros: 222 45% 62%; --palier-tres-gros-fg: 222 50% 8%;
+    --palier-gros: 222 45% 35%; --palier-gros-fg: 0 0% 100%;
+    --palier-moyen: 222 35% 25%; --palier-moyen-fg: 222 35% 88%;
+    --palier-petit: 222 30% 17%; --palier-petit-fg: 222 25% 78%;
+    --background: 222 45% 6%;
+    --foreground: 220 13% 92%;
+    --card: 222 40% 10%;
+    --card-foreground: 220 13% 92%;
+    --popover: 222 40% 10%;
+    --popover-foreground: 220 13% 92%;
+    --primary: 214 51% 64%;
+    --primary-foreground: 222 41% 10%;
+    --secondary: 222 30% 16%;
+    --secondary-foreground: 220 13% 92%;
+    --muted: 222 30% 16%;
+    --muted-foreground: 220 8% 55%;
+    --accent: 214 51% 64%;
+    --accent-foreground: 222 41% 10%;
+    --destructive: 0 62% 30%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 222 30% 18%;
+    --input: 222 30% 18%;
+    --ring: 214 51% 64%;
+    --sidebar-background: 222 50% 5%;
+    --sidebar-foreground: 220 13% 80%;
+    --sidebar-primary: 214 51% 64%;
+    --sidebar-primary-foreground: 222 41% 10%;
+    --sidebar-accent: 222 40% 12%;
+    --sidebar-accent-foreground: 220 13% 92%;
+    --sidebar-border: 222 40% 12%;
+    --sidebar-ring: 214 51% 64%;
+
+    /* Aplats sombres : la couleur de charte y est déjà lisible, elle ne
+       s'assombrit pas. */
+    --marque-gold-texte: 214 51% 64%;
+    --marque-success-texte: 222 45% 55%;
+    --marque-warning-texte: 35 60% 60%;
+    --marque-destructive-texte: 0 72% 60%;
+    /* Le vert profond disparaît sur la carte sombre : il s'éclaircit. */
+    --classe-immobilier: 222 40% 66%;
+    --classe-supports: 222 38% 44%;
+    --classe-retraite: 214 40% 42%;
+    --classe-alternatifs: 0 0% 72%;
+    --classe-societes: 220 13% 86%;
+
+    /* Verre en sombre : liseré discret, ombres plus
+       profondes, pilule principale dorée (--primary l'est déjà en sombre). */
+    --verre-bord: hsl(0 0% 100% / 0.12);
+    --shadow-card: 0 1px 2px 0 hsl(222 50% 3% / 0.3), 0 14px 36px -18px hsl(222 50% 3% / 0.55);
+    --shadow-card-hover: 0 2px 5px 0 hsl(222 50% 3% / 0.35), 0 22px 48px -18px hsl(222 50% 3% / 0.65);
+    --shadow-pilule: 0 6px 18px -8px hsl(214 51% 40% / 0.6);
+    --shadow-flottant: 0 4px 10px 0 hsl(222 50% 3% / 0.35), 0 28px 64px -16px hsl(222 50% 3% / 0.7);
+    --shadow-menu: 0 2px 6px 0 hsl(222 50% 3% / 0.3), 0 12px 32px -12px hsl(222 50% 3% / 0.6);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  /* **La police des chiffres, par défaut partout** : celle des montants,
+     Inter en chiffres tabulaires. Posée sur le corps pour que tout chiffre
+     l'hérite, et
+     redonnée aux champs de saisie : le navigateur leur impose sa propre
+     police (`font: -webkit-small-control`), qui remet la variante
+     numérique à zéro, et un montant tapé ne s'alignerait pas sur le montant
+     affiché à côté. Le document généré suit la même règle
+     (`services/rapports/charte.py`). */
+  body {
+    @apply bg-background text-foreground font-sans antialiased tabular-nums;
+    font-optical-sizing: auto;
+  }
+  input, textarea, select, button {
+    font-variant-numeric: inherit;
+  }
+
+  /* **Aucun champ numérique ne porte de flèches** : on écrit le chiffre en
+     entier. Deux chevrons empilés mangent
+     la moitié d'un champ, et la molette au survol change une enveloppe ou un
+     taux sans qu'on l'ait demandé (neutralisée dans `components/ui/input.tsx`).
+     Posé ici et non classe par classe : la règle vaut pour tout l'écran. */
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+@layer components {
+  /* ── Échelle typographique ──
+   *
+   * Une seule échelle pour tout le produit, du plus fort au plus faible :
+   *
+   *   36 px  salutation             .typo-salutation       (h1 du seul Tableau
+   *          de bord : c'est SON titre de page, la marche
+   *          au-dessus n'existe sur aucun autre écran)
+   *   36 px  valeur de KPI héro     .typo-kpi-hero         (cartes KPI,
+   *          gras, tabular-nums ; un chiffre, pas un titre : il ne
+   *          concurrence pas la hiérarchie des titres)
+   *   24 px  titre de page          .typo-page-title       (h1, un par écran)
+   *   24 px  valeur de KPI          .typo-kpi-value        (chiffre mis en
+   *          avant, gras ; un chiffre, pas un titre, même règle que le héro)
+   *   16 px  titre de bloc          .typo-card-title       (= défaut CardTitle)
+   *   14 px  corps                  .typo-body
+   *   12 px  libellé de section     .typo-section-title    (majuscules, h2)
+   *          en-tête de tableau     (portée par components/ui/table.tsx)
+   *          mention                .typo-micro            (alignée sur le
+   *          reste du petit texte)
+   *   11 px  libellé de KPI         .typo-kpi-label        (0,6875rem)
+   *
+   * La taille suit la hiérarchie sémantique : un titre de bloc ne dépasse
+   * jamais le titre de la page qui le contient. Le libellé de section est
+   * petit mais en majuscules espacées : c'est un intertitre, pas un titre.
+   *
+   * Attention en modifiant : ces classes vivent dans `@layer components` et
+   * perdent contre une utility Tailwind posée sur le même élément
+   * (`text-2xl` l'emporte sur `typo-card-title`). Les composants de base ne
+   * doivent donc pas imposer de taille qui contredise cette échelle. Sur un
+   * Badge, un Button ou un Label, écrire l'utility (`text-xs`) : verrou
+   * dans `src/test/garde-typo-contre-shadcn.test.ts`. Aucune
+   * taille arbitraire sous 12 px hors pastille, axe, exposant ou libellé de
+   * KPI : verrou dans `src/test/garde-texte-sous-12px.test.ts`.
+   */
+  /* Playfair Display sur les titres de page : serif éditoriale en casse
+     mixte. Chiffres et corps restent en Inter. */
+  /* TRACKING PAR TAILLE : `tracking-tight` (-0,025em) valait
+     partout, de 24 à 36 px, en serif comme en Inter. Un espacement juste à
+     une taille est faux à une autre : valeurs reprises de la table
+     d'espacement dynamique d'Inter (-0,019em à 24 px, -0,022em à 36 px,
+     +0,01em à 11 px), plus douces sur Playfair, déjà serrée par dessin.
+     L'interlignage suit la même logique, serré sur les grands titres. */
+  .typo-page-title {
+    @apply text-2xl font-semibold tracking-[-0.01em] leading-tight text-foreground font-display;
+  }
+  /* Salutation du Tableau de bord (référence : écrans d'accueil « Good
+     Morning ») : grande serif éditoriale en casse mixte, le h1 de ce seul
+     écran. */
+  .typo-salutation {
+    @apply text-4xl font-semibold tracking-[-0.015em] leading-[1.1] text-foreground font-display;
+  }
+  .typo-page-subtitle {
+    @apply text-xs text-muted-foreground mt-1;
+  }
+  .typo-section-title {
+    @apply text-xs font-semibold uppercase tracking-wider text-muted-foreground;
+  }
+  .typo-card-title {
+    @apply text-base font-semibold text-foreground;
+  }
+  .typo-body {
+    @apply text-sm text-foreground;
+  }
+  .typo-caption {
+    @apply text-xs text-muted-foreground;
+  }
+  /* Erreur sous un champ : une seule taille, celle du corps. Les aides de
+     saisie restent en `typo-micro`. */
+  .typo-erreur-champ {
+    @apply text-sm text-destructive;
+  }
+  /* MENTION À 12 PX : comme le reste du petit texte (légendes, intertitres,
+     en-têtes de tableau) ; deux tailles à un pixel d'écart se liraient comme
+     une erreur. `.typo-kpi-label` reste à 11 px, exception
+     voulue (libellé en capitales espacées, pas une phrase). Pas de
+     `text-[0.6875rem]` écrit à la main dans les composants : `text-xs`
+     (`garde-texte-sous-12px`), sauf les exceptions annotées `typo-micro`
+     (pastille, axe).
+     À 12 px, Inter n'appelle plus de tracking positif (table d'espacement
+     dynamique : +0,01em à 11 px, nul à 12 px). Même définition que
+     `typo-caption` ; la classe reste pour ses 40 emplois et son sens (une
+     mention sous un champ, pas une légende). */
+  .typo-micro {
+    @apply text-xs text-muted-foreground;
+  }
+  /* Valeurs de KPI : en gras, à cette taille la graisse légère ne ressort
+     pas assez. La règle de graisse suit la taille : petite valeur = gras,
+     chiffre héro = léger (c'est sa taille qui le porte). Chiffres tabulaires
+     conservés. */
+  .typo-kpi-value {
+    @apply text-2xl font-bold tracking-[-0.019em] text-foreground tabular-nums;
+  }
+  /* Chiffre héro des cartes KPI : tous les chiffres du produit sont gras.
+     Chiffres tabulaires pour que les valeurs d'une même rangée s'alignent. */
+  .typo-kpi-hero {
+    @apply text-4xl font-bold tracking-[-0.022em] leading-none text-foreground tabular-nums;
+  }
+  .typo-kpi-label {
+    @apply text-[0.6875rem] font-semibold text-muted-foreground uppercase tracking-wider;
+  }
+  /* En-tête de tableau, définition unique du produit : `components/ui/table.tsx`
+     la porte pour les tables du design system, les tables en `<table>` brut
+     l'appliquent à la main. */
+  .typo-th {
+    @apply text-xs font-medium text-muted-foreground;
+  }
+
+  /* Bandeau de salutation du Tableau de bord : les
+     deux gradients de la charte (--gradient-green, --gradient-gold)
+     déclinés en voile à faible alpha posé sur le fond : la teinte se lit,
+     le texte foreground garde tout son contraste en clair comme en sombre.
+     Jamais les gradients pleins ici : un aplat vert profond sous un texte
+     foncé (ou doré sous un texte clair) serait illisible. */
+  .marque-bandeau-salutation {
+    @apply rounded-card border;
+    border-color: var(--verre-bord);
+    background:
+      linear-gradient(135deg, hsl(var(--marque-green) / 0.06), transparent 55%),
+      linear-gradient(315deg, hsl(var(--marque-gold) / 0.16), transparent 60%),
+      hsl(var(--card) / 0.85);
+    box-shadow: var(--shadow-card);
+  }
+
+  /* Carte de verre (Givre) : blanc translucide cerclé du liseré,
+     l'ombre verte diffuse la détache du dégradé atmosphérique. Pas de
+     backdrop-filter ici : la carte ne recouvre que le fond, le flou ne
+     servirait rien et coûterait sur les kanbans à 100+ cartes ; il est
+     réservé au chrome (sidebar, colonnes, onglets, surfaces flottantes). */
+  .marque-card {
+    @apply rounded-card border;
+    background: hsl(var(--card) / 0.85);
+    border-color: var(--verre-bord);
+    box-shadow: var(--shadow-card);
+  }
+  /* Survol réservé aux cartes cliquables, derrière une media query (pas de
+     survol collé au toucher, pas de repeint d'ombre sur les cartes passives). */
+  .marque-card:is(a, button, [role="button"], .cursor-pointer) {
+    transition: box-shadow 150ms ease, transform 100ms ease-out;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .marque-card:is(a, button, [role="button"], .cursor-pointer):hover {
+      box-shadow: var(--shadow-card-hover);
+    }
+  }
+  /* Retour à l'appui : le survol n'existe pas au toucher
+     (`hoverOnlyWhenSupported`), une carte cliquable du kanban ne répondrait
+     donc à rien sous le doigt. Elle s'enfonce d'un pour cent au pointer-down,
+     en 100 ms (transition posée plus haut), et revient au relâché. */
+  .marque-card:is(a, button, [role="button"], .cursor-pointer):active {
+    transform: scale(0.99);
+  }
+  /* LA CARTE D'UN CONTRAT SIGNÉ : une couleur un poil différente pour les
+     blocs des différents contrats, assez légère, juste pour marquer que ce
+     n'est pas la même chose.
+
+     Un voile de vert de la charte : de quoi distinguer le
+     dossier CLOS - ce qui est signé, en consultation - du dossier VIVANT
+     juste au-dessus, sans en faire un état d'alerte. Assez léger pour que
+     les lignes à l'intérieur gardent leur relief, ce qui est précisément ce
+     qui rend la nuance lisible.
+
+     Le voile est à 7 %, le bord se teinte, et le voile descend sur les
+     rubriques du dossier signé : une carte qui changerait de fond avec des
+     lignes identiques à celles du bloc vivant ne se distinguerait pas. */
+  .marque-card-signee {
+    background:
+      linear-gradient(hsl(var(--marque-green) / 0.07), hsl(var(--marque-green) / 0.07)),
+      hsl(var(--card) / 0.85);
+    border-color: hsl(var(--marque-green) / 0.22);
+  }
+  .marque-card-signee .rubrique-conformite {
+    background:
+      linear-gradient(hsl(var(--marque-green) / 0.06), hsl(var(--marque-green) / 0.06)),
+      hsl(var(--muted) / 0.55);
+    border-color: hsl(var(--marque-green) / 0.18);
+  }
+  .marque-stat-value {
+    @apply typo-kpi-value;
+  }
+  .marque-stat-label {
+    @apply typo-kpi-label;
+  }
+  .marque-badge {
+    @apply inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium;
+  }
+  /* Pastille de statut d'un lead : les cinq tons de la maquette. Le point
+     est celui de la maquette ; `PastilleStatutLead` le pose. */
+  .statut-pastille {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-0 px-2.5 py-1 text-xs font-medium;
+  }
+  .statut-pastille-gray { background: var(--st-gray); color: var(--st-gray-fg); }
+  .statut-pastille-amber { background: var(--st-amber); color: var(--st-amber-fg); }
+  .statut-pastille-blue { background: var(--st-blue); color: var(--st-blue-fg); }
+  .statut-pastille-green { background: var(--st-green); color: var(--st-green-fg); }
+  .statut-pastille-red { background: var(--st-red); color: var(--st-red-fg); }
+  .palier-tres-gros { background: hsl(var(--palier-tres-gros)); color: hsl(var(--palier-tres-gros-fg)); }
+  .palier-gros { background: hsl(var(--palier-gros)); color: hsl(var(--palier-gros-fg)); }
+  .palier-moyen { background: hsl(var(--palier-moyen)); color: hsl(var(--palier-moyen-fg)); }
+  .palier-petit { background: hsl(var(--palier-petit)); color: hsl(var(--palier-petit-fg)); }
+  .tuile-beige { background: var(--tuile-beige); color: var(--tuile-beige-fg); }
+  .tuile-verte { background: var(--tuile-verte); color: var(--tuile-verte-fg); }
+  .marque-badge-gold {
+    background: hsl(var(--marque-gold) / 0.12);
+    color: hsl(var(--marque-gold-texte));
+  }
+  /* L'ÉTAT NEUTRE, GRIS : le cadre de brouillon est gris pour bien
+     distinguer les deux. Sans fond, « Brouillon » à côté de « En attente de
+     signature » en doré ne se lirait pas comme un état mais comme un titre.
+     Le gris DIT quelque chose ici - rien n'est engagé - là où l'absence de
+     fond ne dit rien. */
+  /* LE NOM D'UNE RUBRIQUE SE SOULIGNE AU SURVOL, et la rubrique entière est
+     la cible, comme pour le DER et le bilan patrimonial. Une seule règle
+     plutôt qu'un `group-hover` recopié dans chaque appelant - le jour où une
+     rubrique s'ajoute, elle se comporte comme les autres sans qu'on y pense. */
+  .rubrique-cliquable:hover .rubrique-nom {
+    text-decoration-line: underline;
+  }
+  /* LA RUBRIQUE D'UN DOSSIER DE CONFORMITÉ, UNE SEULE FOIS : que du gris,
+     pas d'alternance de blanc et de gris.
+
+     Les quatre pièces viennent de quatre composants ; si deux posaient
+     `bg-card` quand les deux autres laissent le fond de la carte
+     transparaître, le dossier s'afficherait en damier, et l'oeil y lirait une
+     hiérarchie qui n'existe pas. Un seul gris, celui de `muted`, pour les
+     quatre - c'est ce qui distingue l'acquis du reste de l'écran.
+     `flex-wrap` : à 390 px, la rangée passe à la ligne plutôt que de pousser
+     ses gestes hors de l'écran. */
+  .rubrique-conformite {
+    @apply flex w-full min-h-[2.75rem] flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-left text-sm;
+    background: hsl(var(--muted) / 0.55);
+    border-color: var(--verre-bord);
+  }
+  .marque-badge-neutre {
+    background: hsl(var(--muted));
+    color: hsl(var(--muted-foreground));
+  }
+  .marque-badge-success {
+    background: hsl(var(--marque-success) / 0.12);
+    color: hsl(var(--marque-success-texte));
+  }
+  .marque-badge-warning {
+    background: hsl(var(--marque-warning) / 0.12);
+    color: hsl(var(--marque-warning-texte));
+  }
+  .marque-badge-info {
+    background: hsl(var(--marque-green) / 0.08);
+    color: hsl(var(--marque-green));
+  }
+  .marque-badge-destructive {
+    background: hsl(var(--destructive) / 0.12);
+    color: hsl(var(--marque-destructive-texte));
+  }
+  /* Fond atmosphérique (Givre) : dégradé ivoire, sauge, céladon traversé des deux
+     halos de charte, or en haut à droite et vert en bas à gauche. Posé sur
+     le conteneur racine de l'app, sous la sidebar comme sous le contenu :
+     c'est lui que les surfaces de verre laissent transparaître. Le
+     conteneur racine ne défile pas (c'est le contenu intérieur qui
+     scrolle), le dégradé reste donc en place sans background-attachment. */
+  .marque-atmosphere {
+    background:
+      radial-gradient(56rem 34rem at 90% -8%, hsl(214 68% 70% / 0.42), transparent 60%),
+      radial-gradient(48rem 36rem at -6% 108%, hsl(222 45% 32% / 0.2), transparent 55%),
+      linear-gradient(155deg, hsl(45 48% 96%) 0%, hsl(110 20% 93%) 48%, hsl(150 28% 89%) 100%);
+  }
+  .dark .marque-atmosphere {
+    background:
+      radial-gradient(56rem 34rem at 90% -8%, hsl(214 51% 40% / 0.14), transparent 60%),
+      radial-gradient(48rem 36rem at -6% 108%, hsl(222 45% 25% / 0.2), transparent 55%),
+      linear-gradient(155deg, hsl(222 45% 6%) 0%, hsl(172 40% 8%) 48%, hsl(180 32% 7%) 100%);
+  }
+}
+
+@media print {
+  .marque-atmosphere {
+    background: none !important;
+  }
+}
+
+/* Calendrier : un jour porteur d'évènement se
+   distingue par un fond et un contour, pas par un point de 5 px qu'il fallait
+   chercher. Le point reste, plus lisible, sous le chiffre. */
+.ps-calendar-dot-future,
+.ps-calendar-dot-past {
+  font-weight: 600;
+  border-radius: 0.375rem;
+}
+.ps-calendar-dot-future {
+  background-color: hsl(var(--marque-green) / 0.12);
+  box-shadow: inset 0 0 0 1px hsl(var(--marque-green) / 0.35);
+}
+.ps-calendar-dot-past {
+  background-color: hsl(var(--muted-foreground) / 0.08);
+}
+.ps-calendar-dot-future::after,
+.ps-calendar-dot-past::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.ps-calendar-dot-future::after {
+  background-color: hsl(var(--marque-green));
+}
+.ps-calendar-dot-past::after {
+  background-color: hsl(var(--muted-foreground) / 0.4);
+}
+
+/* ANIMATIONS (modèles de transitions.dev ramenées à la
+   charte). Quatre entrées qui se jouent au montage, en `transform`,
+   `opacity` et `filter` seuls, sauf l'offre d'annulation qui ouvre sa
+   hauteur. Toutes s'éteignent sous `prefers-reduced-motion`. Les gestes
+   rejoués à la main (secousse, fondu après squelette) sont dans
+   `lib/mouvement.ts`.
+
+   1. L'icône d'un `BoutonGeste` qui change (Icon swap) : rouet, coche. */
+@keyframes icone-entre {
+  from { opacity: 0; transform: scale(0.25); filter: blur(2px); }
+}
+.icone-entre { animation: icone-entre 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+
+/* 2. La pastille de la cloche (Notification badge) : elle arrive du coin
+      bas gauche avec un léger rebond, une fois, puis ne bouge plus. */
+@keyframes pastille-arrive {
+  from { opacity: 0; transform: translate(-8px, 12px) scale(0); filter: blur(2px); }
+}
+.pastille-arrive { animation: pastille-arrive 500ms cubic-bezier(0.34, 1.36, 0.64, 1); }
+
+/* 3. La coche d'une réussite côté client (Success check, adoucie pour une
+      icône de 16 px) : le rond se pose, le trait se trace. 9 = longueur du
+      tracé de la coche (8,49, mesurée par `getTotalLength`) arrondie
+      au-dessus. */
+@keyframes coche-pose {
+  from { opacity: 0; transform: translateY(6px) rotate(45deg); filter: blur(4px); }
+}
+@keyframes coche-trace { to { stroke-dashoffset: 0; } }
+.coche-reussite { animation: coche-pose 450ms cubic-bezier(0.34, 1.35, 0.64, 1); }
+.coche-reussite .coche-trait {
+  stroke-dasharray: 9;
+  stroke-dashoffset: 9;
+  animation: coche-trace 450ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
+}
+
+/* 4. L'offre d'annulation (Card resize) : elle ouvre sa place au lieu de
+      pousser le bloc d'un coup. La borne est la hauteur d'UNE ligne (36 px)
+      et la courbe est douce aux deux bouts : plus haute ou plus vive, la
+      place s'ouvrait en deux images. `max-height`
+      borne le trajet, pas l'état final : sans `forwards`, une phrase sur
+      trois lignes prend toute sa place à la fin. */
+@keyframes offre-arrive {
+  from { opacity: 0; max-height: 0; padding-block: 0; overflow: hidden; }
+  to { opacity: 1; max-height: 2.25rem; overflow: hidden; }
+}
+.offre-arrive { animation: offre-arrive 250ms cubic-bezier(0.4, 0, 0.2, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .icone-entre, .pastille-arrive, .coche-reussite, .offre-arrive { animation: none; }
+  .coche-reussite .coche-trait { animation: none; stroke-dashoffset: 0; }
+}
+
+/* Mouvement réduit : on neutralise translate, scale et rotate des keyframes
+   enter/exit de tailwindcss-animate, les fondus restent. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    --tw-enter-translate-x: 0 !important; --tw-enter-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important; --tw-enter-rotate: 0 !important;
+    --tw-exit-translate-x: 0 !important; --tw-exit-translate-y: 0 !important;
+    --tw-exit-scale: 1 !important; --tw-exit-rotate: 0 !important;
+  }
+  .animate-ping { animation: none !important; }
+  /* Accordéons et défilement doux : la hauteur animée et le
+     `scroll-behavior` entrent aussi dans ce bloc : le contenu s'ouvre d'un
+     coup, la page saute à sa cible. Les `scrollIntoView({ behavior: "smooth" })`
+     écrits en JS ne lisent pas cette règle : ils se corrigent à l'appel. */
+  .animate-accordion-down, .animate-accordion-up { animation: none !important; }
+  html { scroll-behavior: auto !important; }
+}
+
+/* CONTRASTE RENFORCÉ : le liseré de verre (blanc à 70 %)
+   disparaît sur le fond clair, et le gris secondaire tombe vite sous le
+   lisible quand l'utilisateur a demandé plus de contraste à son système.
+   Seuls les jetons de bord et de texte secondaire bougent : la charte
+   (vert, or, ivoire) reste la même. */
+@media (prefers-contrast: more) {
+  :root {
+    --verre-bord: hsl(222 20% 40% / 0.6);
+    --border: 220 7% 62%;
+    --input: 220 7% 55%;
+    --muted-foreground: 0 0% 28%;
+  }
+  .dark {
+    --verre-bord: hsl(0 0% 100% / 0.45);
+    --border: 222 30% 40%;
+    --input: 222 30% 40%;
+    --muted-foreground: 220 8% 72%;
+  }
+}
+
+/* TRANSPARENCE RÉDUITE : le verre Givre devient une surface
+   pleine, sans flou, pour qui l'a demandé à son système. Les classes de
+   ce fichier se règlent ici ; les surfaces portées en utilities par
+   `components/ui` reçoivent la variante `solide:` (tailwind.config.ts). */
+@media (prefers-reduced-transparency: reduce) {
+  .marque-atmosphere,
+  .dark .marque-atmosphere {
+    background: hsl(var(--background));
+  }
+  /* Hors @layer, ce bloc passe après les utilities : une carte colorée
+     (`bg-primary`, `bg-marque-warning/10`) garde son fond, sinon son texte
+     clair devient illisible (tuile du tableau de bord). */
+  .marque-card:not([class*="bg-"]),
+  .marque-bandeau-salutation {
+    background: hsl(var(--card));
+  }
+  /* Le dossier signé garde son voile vert : c'est lui qui le distingue. */
+  .marque-card.marque-card-signee:not([class*="bg-"]) {
+    background:
+      linear-gradient(hsl(var(--marque-green) / 0.07), hsl(var(--marque-green) / 0.07)),
+      hsl(var(--card));
+  }
+}

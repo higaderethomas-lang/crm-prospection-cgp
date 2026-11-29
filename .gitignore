@@ -1,0 +1,20 @@
+# Système
+.DS_Store
+
+# Configuration locale et secrets
+.env
+.env.local
+.env*.local
+
+# Dépendances et builds
+node_modules/
+dist/
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Fichiers déposés et générés par l'application
+backend/donnees/
+donnees/
+logs/

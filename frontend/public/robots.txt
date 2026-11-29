@@ -1,0 +1,7 @@
+# Outil interne derrière authentification : seule la page de connexion se
+# laisse lire. Le portail de dépôt client (/depot/) reste fermé : ses URL
+# portent un jeton.
+User-agent: *
+Allow: /login$
+Allow: /assets/
+Disallow: /

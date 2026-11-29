@@ -1,0 +1,20 @@
+{
+  "GHSA-vfj7-8cjw-p6xm": {
+    "paquet": "braces <=3.0.3",
+    "pose_le": "2026-10-20",
+    "revoir_le": "2026-12-31",
+    "motif": "Aucune version corrigée publiée (3.0.3 est la dernière). Tiré par tailwindcss 3 au build seulement (chokidar, fast-glob, micromatch), absent du bundle servi. Le déni de service exige un motif de glob hostile ; les seuls motifs lus sont ceux de tailwind.config.ts, écrits par nous. Sortie : braces corrigé, ou passage à Tailwind 4 (sans cette chaîne)."
+  },
+  "GHSA-fc5q-39xc-vjpf": {
+    "paquet": "picomatch <=4.0.7",
+    "pose_le": "2026-11-17",
+    "revoir_le": "2026-12-31",
+    "motif": "Avis publié le 2026-11-17 : ReDoS sur un extglob répété à une branche. Aucune version corrigée publiée (4.0.7 est la dernière). Tiré par tailwindcss 3 (chokidar, fast-glob, micromatch, anymatch, readdirp) et par vite, vitest et tinyglobby, au build et aux tests seulement : absent du bundle servi, aucun import dans src/. Le déni de service exige un motif de glob hostile ; les seuls motifs lus sont ceux de tailwind.config.ts, vite.config.ts et vitest, écrits par nous. Sortie : picomatch corrigé publié, puis montée des versions."
+  },
+  "GHSA-mrhx-c7xc-m3w5": {
+    "paquet": "zod <4.6.6",
+    "pose_le": "2026-11-04",
+    "revoir_le": "2026-12-31",
+    "motif": "Avis publié le 2026-11-04 : zod peut épuiser la mémoire en validant de très grandes collections contraintes. Corrigé en 4.6.7, changement majeur (v3 vers v4). Chez nous zod n'est utilisé que dans AddProspectModal.tsx, sans schéma de tableau, sur des champs saisis à la main dans le navigateur de l'utilisateur : rien d'exploitable à distance. Sortie : passage à zod 4 après essai du formulaire de création de prospect."
+  }
+}

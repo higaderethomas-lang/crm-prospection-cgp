@@ -1,0 +1,1270 @@
+"""Portail de dépôt de pièces client.
+
+Seules routes de l'application accessibles sans compte (`router_public`,
+monté SANS la dépendance d'authentification dans `app/main.py`). Elles ne
+sont pas ouvertes : elles sont gardées par un jeton non devinable, valable
+un temps limité, qui n'ouvre que la page d'UNE personne
+(`app/services/lien_depot.py`).
+
+Ce qui sort : le prénom, les pièces attendues, les noms des fichiers
+déposés via ce lien, l'état du formulaire (soumis le X, ou jamais) et les cinq
+coordonnées de la personne du lien (email, téléphone, adresse, ville, code postal)
+pour qu'elle les relise au lieu de les ressaisir. Jamais le contenu d'une pièce,
+jamais une donnée patrimoniale, jamais les réponses déjà données, jamais le profil
+calculé, jamais rien d'une autre personne.
+
+CE QUE LE PRÉ-REMPLISSAGE COÛTE, dit et accepté (le formulaire ne démarre pas
+vide) : ce portail est la seule surface non authentifiée du produit, et un lien
+volé (mail transféré, boîte partagée, téléphone déverrouillé) rend ces cinq
+champs en clair. Un récapitulatif masqué n'est pas retenu : le but est justement
+que le client n'ait rien à retaper. Ce n'est donc pas un défaut, et personne
+n'a à le « corriger » en rendant le formulaire vide. Ce qui reste intact : les
+gardes du jeton (404 unique sur lien inconnu, expiré ou révoqué, rate
+limiting). Le pré-remplissage augmente ce qu'un jeton VALIDE donne, il
+n'élargit pas qui obtient un jeton valide.
+
+Rate limiting, deux étages : une garde par IP en mémoire process (coupe le
+balayage de jetons, qui ne touche aucune ligne en base) et un compteur par jeton
+en base (survit au redémarrage, coupe le martèlement d'un lien volé).
+"""
+
+import hashlib
+import logging
+import math
+import time
+import uuid
+from collections import deque
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
+
+import sqlalchemy as sa
+from fastapi import (
+    APIRouter, File, Form, Request, Response, UploadFile,
+)
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session as SessionSql
+from starlette.concurrency import run_in_threadpool
+
+from app.auth import ECRITURE_DU_DOSSIER, UtilisateurDep
+from app.db import SessionDep
+from app.erreurs import MESSAGE_LIEN_MORT, ErreurApi, ErreurDepot, introuvable
+from app.models.activite import Interaction
+from app.models.crm import Personne
+from app.models.depot import LienDepot, SoumissionDepot
+from app.models.organisation import Utilisateur
+from app.models.reglementaire import PieceDossier
+from app.schemas.depot import (
+    CoordonneesDepot,
+    CorpsFormulaireDepot,
+    CorpsTypePiece,
+    EtatLienDepot,
+    FormulaireDepot,
+    LienDepotCree,
+    MailLienDepot,
+    PageDepot,
+    PieceDuReferentiel,
+    PieceManquanteCgp,
+    PiecesDemandees,
+    PiecesDemandeesEcriture,
+    PieceRecue,
+    ReponseDepotPiece,
+    ReponseFormulaireDepot,
+)
+from app.services import (
+    controle_depot,
+    drive_client,
+    emails_programmes,
+    lien_depot,
+    mail_lien_depot,
+    relance_proposee,
+    relances_pieces,
+    stockage_documents,
+)
+from app.services.coordonnees import coordonnee_inexploitable
+from app.services.horloge import date_paris
+from app.services.rapports import formats
+from app.services.personnes import (
+    personne_du_perimetre,
+    restreindre_au_perimetre,
+)
+from app.services.pieces_depot import (
+    ID_PIECE_IDENTITE,
+    LIBELLE_CLIENT_FACE_MANQUANTE,
+    PIECES,
+    PIECES_PAR_ID,
+    libelle_affiche,
+)
+from app.services.adresses_du_cabinet import est_une_adresse_du_cabinet
+from app.services.securite_fichiers import (
+    VERDICT_ILLISIBLE,
+    VERDICT_PROTEGE,
+    detecter_type,
+    entete_disposition,
+    lecture_pdf_bornee,
+    nom_de_piece_sur,
+    recevoir_pdf_borne,
+)
+
+# Le bloc coordonnées du formulaire public : les champs de `personne` que le
+# client peut corriger. Le client fait foi (il vient de déménager ou de changer de
+# numéro, aucune pièce ne le sait encore). JAMAIS l'état civil : nom, prénom et
+# date de naissance exigeraient une mécanique de conflit « la pièce fait foi » que
+# l'application n'a pas. `adresse` (ligne de voie) est dans la liste : un dossier
+# d'entrée en relation sans adresse n'est pas un dossier. L'ordre est celui de
+# l'affichage. Ces mêmes champs se RELISENT (`CoordonneesDepot`, schémas) : ce qui
+# se corrige est exactement ce qui s'affiche, une seule liste blanche pour les
+# deux sens.
+CHAMPS_COORDONNEES = ("email", "telephone", "adresse", "ville", "code_postal")
+
+# Ce que le CLIENT lit quand une de ces valeurs ne se pose pas. Un refus générique
+# rendait « Demande mal formée. », affiché tel quel sous le formulaire : un code
+# d'erreur récité au client final, qui ne dit ni lequel des cinq champs partis
+# ensemble est en cause, ni quoi faire. Une phrase par champ, à la deuxième
+# personne, comme tous les textes du portail. Le front pose la même phrase À CÔTÉ
+# du champ avant même d'envoyer ; celle-ci reste le filet du corps qui arrive
+# quand même (page en cache, envoi hors navigateur).
+MESSAGES_COORDONNEE = {
+    "email": "Cette adresse e-mail ne semble pas valide.",
+    "telephone": "Ce numéro de téléphone ne semble pas valide.",
+    "adresse": "Cette adresse ne semble pas valide.",
+    "ville": "Ce nom de ville ne semble pas valide.",
+    "code_postal": "Ce code postal ne semble pas valide.",
+}
+# Le client a saisi l'adresse de son conseiller ou du cabinet.
+MESSAGE_ADRESSE_DU_CABINET_CLIENT = (
+    "Cette adresse e-mail est celle de votre conseiller : indiquez la vôtre."
+)
+
+
+logger = logging.getLogger(__name__)
+
+# Côté client final : monté SANS authentification (app/main.py).
+router_public = APIRouter(prefix="/depot")
+
+# Côté CGP : monté comme tous les autres routeurs, authentification et
+# périmètre cabinet.
+router = APIRouter(dependencies=ECRITURE_DU_DOSSIER)
+
+# Volumétrie : une photo de pièce d'identité pèse couramment 5 à 8 Mo, un PDF
+# scanné rarement plus de 15. Au-delà de 25 Mo, c'est une erreur de manipulation
+# (vidéo, archive).
+TAILLE_MAX_OCTETS = 25 * 1024 * 1024
+
+# Taille d'un bloc de lecture : un envoi normal tient en quelques blocs ;
+# l'intérêt est de ne PAS matérialiser en mémoire ce qu'on va refuser.
+_BLOC_OCTETS = 1024 * 1024
+
+# Combien de pièces le client peut déposer, et sur quelle durée. Un plafond
+# définitif de 15 par lien, compté depuis `lien.cree_le` alors que le lien se
+# prolonge à chaque usage : une entrée en relation et deux revues fermaient le
+# portail, sans autre issue qu'un lien neuf. La borne GLISSANTE borne le débit
+# (empêcher qu'un lien volé remplisse le disque) sans jamais fermer définitivement
+# la porte : trente dépôts sur trente jours, deux fois une entrée en relation
+# complète.
+DEPOTS_MAX_PAR_FENETRE = 30
+FENETRE_DEPOTS = timedelta(days=30)
+
+# Compteur par jeton en base : fenêtre fixe d'une heure. 120 couvre large un usage
+# réel (ouvrir la page plusieurs fois, déposer 15 pièces, rafraîchir entre chaque)
+# et coupe un script qui martèle un lien volé.
+PLAFOND_REQUETES_HEURE_PAR_JETON = 120
+_FENETRE_JETON = timedelta(hours=1)
+
+
+# L'enum CGP historique de `piece_dossier.type` ne connaît que 5 valeurs : les ids
+# du référentiel qui y existent gardent leur valeur, tout le reste entre en
+# `autre`. `type_piece` porte l'id fin, lui.
+_TYPES_CGP_COMMUNS = {"piece_identite", "justificatif_domicile", "avis_imposition"}
+
+
+# Le refus unique d'une ligne du drive, pièce ou document : un identifiant
+# deviné n'apprend rien de plus qu'une ligne légitimement fermée.
+MESSAGE_LIGNE_DRIVE_INDISPONIBLE = (
+    "Ce document n'est pas disponible. Contactez votre conseiller, "
+    "il vous en enverra un nouveau."
+)
+
+
+class GardeParIp:
+    """Garde par IP en mémoire process : fenêtre glissante.
+
+    Premier étage du rate limiting, le seul qui voit le balayage de jetons
+    (un jeton inconnu ne touche aucune ligne en base). En mémoire process :
+    perdue au redémarrage, c'est assumé, le compteur par jeton en base fait
+    l'autre moitié du travail. 60 requêtes par minute : un client réel qui
+    dépose ses 15 pièces d'un coup en fait une trentaine, un scanner de
+    jetons en tente des milliers.
+    """
+
+    def __init__(
+        self,
+        plafond: int = 60,
+        fenetre_secondes: float = 60.0,
+        horloge: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.plafond = plafond
+        self.fenetre_secondes = fenetre_secondes
+        self._horloge = horloge
+        self._appels: dict[str, deque[float]] = {}
+
+    def autoriser(self, ip: str) -> bool:
+        maintenant = self._horloge()
+        seuil = maintenant - self.fenetre_secondes
+        appels = self._appels.setdefault(ip, deque())
+        while appels and appels[0] <= seuil:
+            appels.popleft()
+        if len(appels) >= self.plafond:
+            return False
+        appels.append(maintenant)
+        # Borne la mémoire : les IP silencieuses depuis une fenêtre entière
+        # sont purgées quand le registre grossit (balayage d'adresses).
+        if len(self._appels) > 10_000:
+            self._appels = {
+                adresse: file
+                for adresse, file in self._appels.items()
+                if file and file[-1] > seuil
+            }
+        return True
+
+
+garde_ip = GardeParIp()
+
+
+def _ip_client(requete: Request) -> str:
+    """L'adresse du client derrière le proxy éventuel.
+
+    En prod, seul Caddy est exposé (`deploy/Caddyfile`) : il ajoute
+    l'adresse du pair en DERNIÈRE position de X-Forwarded-For, c'est la
+    seule entrée de l'en-tête qu'on peut croire (celles d'avant sont
+    déclarées par le client). Sans l'en-tête (dev, tests) : l'adresse de la
+    connexion."""
+    transmis = requete.headers.get("x-forwarded-for", "")
+    if transmis:
+        return transmis.rsplit(",", 1)[-1].strip()
+    return requete.client.host if requete.client else "inconnue"
+
+
+def _garder(requete: Request) -> None:
+    if not garde_ip.autoriser(_ip_client(requete)):
+        raise ErreurDepot(
+            "trop_de_requetes",
+            "Trop de demandes. Réessayez dans quelques minutes.",
+            429,
+        )
+
+
+def _lien_ou_404(session: SessionDep, jeton: str) -> LienDepot:
+    """Un lien invalide, expiré ou révoqué rend TOUJOURS la même réponse
+    (message unique, app/erreurs.py) : le porteur du lien n'apprend rien de plus,
+    et un attaquant encore moins.
+
+    Une fiche ARCHIVÉE ferme ses liens, même celui qui aurait échappé à la
+    révocation : le client ne remplit plus rien sur une fiche sortie des outils du
+    conseiller."""
+    lien = lien_depot.resoudre(session, jeton)
+    if lien is None:
+        raise ErreurDepot("lien_invalide", MESSAGE_LIEN_MORT, 404)
+    personne = session.get(Personne, lien.personne_id)
+    if personne is not None and personne.archivee_le is not None:
+        raise ErreurDepot("lien_invalide", MESSAGE_LIEN_MORT, 404)
+    return lien
+
+
+def _compter_requete_jeton(session, lien: LienDepot) -> None:
+    """Compteur par jeton en base, fenêtre fixe d'une heure.
+
+    UPDATE atomique (le portail n'a pas de session utilisateur pour
+    sérialiser les accès) et commit immédiat : une requête refusée ensuite
+    (413, 415...) reste comptée, c'est le point du compteur."""
+    colonne_debut = LienDepot.fenetre_debut
+    colonne_compte = LienDepot.fenetre_requetes
+    plafond = PLAFOND_REQUETES_HEURE_PAR_JETON
+    maintenant = datetime.now(timezone.utc)
+    fenetre_courante = colonne_debut > maintenant - _FENETRE_JETON
+    ligne = session.execute(
+        sa.update(LienDepot)
+        .where(LienDepot.id == lien.id)
+        .values(
+            {
+                colonne_compte: sa.case(
+                    (fenetre_courante, colonne_compte + 1), else_=1
+                ),
+                colonne_debut: sa.case(
+                    (fenetre_courante, colonne_debut), else_=maintenant
+                ),
+            }
+        )
+        .returning(colonne_compte, colonne_debut)
+    ).one()
+    session.commit()
+    compte, debut = ligne
+    if compte > plafond:
+        # LE VRAI DÉLAI. Le message de la garde par IP (« quelques minutes »,
+        # fenêtre glissante d'une minute) ne convient pas ici, où la fenêtre est
+        # FIXE et dure une heure : le client réessaierait et la page refuserait
+        # encore. Il lit le temps qui reste, arrondi à la minute supérieure.
+        restant = (debut + _FENETRE_JETON - maintenant).total_seconds()
+        minutes = max(1, math.ceil(restant / 60))
+        raise ErreurDepot(
+            "trop_de_requetes",
+            "Trop de demandes sur ce lien. Réessayez dans "
+            f"{minutes} minute{'s' if minutes > 1 else ''}.",
+            429,
+        )
+
+
+def _du_lien(lien: LienDepot) -> tuple:
+    """Ce qui fait d'une pièce une pièce « arrivée par CE lien » : déposée
+    par le client de ce lien, depuis sa création, toujours au dossier. Une
+    seule définition pour ce que la page MONTRE et ce que le client peut
+    RETIRER : un jeton n'atteint jamais que ce qu'il voit."""
+    return (
+        PieceDossier.personne_id == lien.personne_id,
+        PieceDossier.deposee_par_client.is_(True),
+        PieceDossier.supprime_le.is_(None),
+        PieceDossier.televerse_le >= lien.cree_le,
+    )
+
+
+def _pieces_recues(session, lien: LienDepot) -> list[PieceDossier]:
+    """Les pièces arrivées par CE lien : la page ne montre jamais ce qu'un
+    autre canal (le CGP, un lien précédent) a déposé. Ordre d'arrivée : le client
+    relit ce qu'il vient d'envoyer."""
+    return list(
+        session.execute(
+            sa.select(PieceDossier)
+            .where(*_du_lien(lien))
+            .order_by(PieceDossier.televerse_le.asc(), PieceDossier.id.asc())
+        ).scalars()
+    )
+
+
+def _pieces_attendues(session, personne_id: uuid.UUID) -> list[dict]:
+    """Les pièces jamais déposées, dites dans les mots du client.
+
+    Une personne au pipe EN COURS ne se voit proposer que l'UNION des pièces des
+    étapes déjà atteintes ; sans pipe en cours (lead, client hors pipe) : les
+    REQUISES, comme avant. La population vit dans
+    `relances_pieces.attendues_manquantes` (définition UNIQUE, partagée avec les
+    relances, leur filet à l'envoi et le bloc du tableau de bord). « Déposée » :
+    une pièce non supprimée porte ce `type_piece`, quelle que soit son origine :
+    une CNI posée par le CGP n'est pas redemandée. Les pièces historiques non
+    typées ne comptent pas.
+
+    UNE EXCEPTION : la pièce d'identité dont il manque une face revient dans la
+    liste, avec ses mots à elle. Sans cela, le client à qui le contrôle vient de
+    réclamer l'autre face ne peut plus la déposer sous le bon type : le sélecteur
+    du portail n'offre que les attendues, et la pièce en était sortie au premier
+    fichier. La case se referme quand la seconde face arrive.
+
+    L'exception s'arrête ICI, à la page publique : `attendues_manquantes`
+    ne bouge pas d'un pouce, donc ni les relances, ni le bloc du CGP, ni « En
+    attente de documents » ne repartent là-dessus. Le compte des faces ne sait pas
+    distinguer une photo de passeport d'un recto de carte : relancer par mail sur
+    ce doute enverrait des rappels sans fin à un client qui n'a rien à envoyer. Le
+    lui DIRE une fois, sur la page qu'il vient d'ouvrir, est d'un tout autre
+    poids."""
+    attendues = [
+        {"type": piece.id, "libelle_client": piece.libelle_client}
+        for piece in relances_pieces.attendues_manquantes(session, personne_id)
+    ]
+    deja_listee = any(piece["type"] == ID_PIECE_IDENTITE for piece in attendues)
+    if not deja_listee and controle_depot.identite_incomplete(session, personne_id):
+        attendues.insert(
+            0,
+            {
+                "type": ID_PIECE_IDENTITE,
+                "libelle_client": LIBELLE_CLIENT_FACE_MANQUANTE,
+            },
+        )
+    return attendues
+
+
+def _derniere_soumission(
+    session: SessionSql, personne_id: uuid.UUID
+) -> SoumissionDepot | None:
+    return session.execute(
+        sa.select(SoumissionDepot)
+        .where(SoumissionDepot.personne_id == personne_id)
+        .order_by(SoumissionDepot.soumis_le.desc(), SoumissionDepot.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+@router_public.get("/{jeton}")
+def ouvrir(jeton: str, requete: Request, session: SessionDep) -> PageDepot:
+    """Ce que le client voit en ouvrant son lien."""
+    _garder(requete)
+    lien = _lien_ou_404(session, jeton)
+    _compter_requete_jeton(session, lien)
+    lien_depot.marquer_ouvert(lien)
+    personne = session.get(Personne, lien.personne_id)
+    soumission = _derniere_soumission(session, lien.personne_id)
+    recues = _pieces_recues(session, lien)
+    # Le client revient sur son lien : il retrouve l'état de ce qu'il a
+    # envoyé, avertissements compris. Relu, jamais réanalysé : la page ne
+    # retélécharge aucun contenu.
+    verdicts = controle_depot.verdicts_clients_par_piece(
+        session, [piece.id for piece in recues]
+    )
+    page = PageDepot(
+        # Le client doit se reconnaître en une seconde : sans son prénom,
+        # il se demande sur quelle page il est tombé.
+        prenom=personne.prenom if personne else None,
+        pieces_attendues=_pieces_attendues(session, lien.personne_id),
+        pieces_recues=[
+            PieceRecue(
+                id=piece.id,
+                nom_fichier=piece.nom_fichier,
+                libelle_affiche=libelle_affiche(
+                    piece.type_piece, piece.type, piece.nom_fichier
+                ),
+                type_piece=piece.type_piece,
+                deposee_le=piece.televerse_le,
+                verdicts=verdicts.get(piece.id, []),
+            )
+            for piece in recues
+        ],
+        # Les coordonnées COURANTES de la personne du lien, pour que le
+        # client relise au lieu de ressaisir (le coût, un lien volé rend ces cinq
+        # champs en clair, est assumé). Cinq champs et pas un de plus, la liste
+        # blanche étant portée par le schéma lui-même.
+        formulaire=FormulaireDepot(
+            coordonnees=(
+                CoordonneesDepot.model_validate(personne)
+                if personne
+                else CoordonneesDepot()
+            ),
+            coordonnees_soumises_le=soumission.soumis_le if soumission else None,
+        ),
+    )
+    session.commit()
+    return page
+
+
+async def _lire_borne(fichier: UploadFile) -> bytes:
+    """Lit le fichier, mais s'arrête dès que la borne est franchie.
+
+    `read()` d'un coup monterait l'envoi entier en mémoire AVANT le
+    contrôle de taille, sur la seule surface de l'application qui n'exige
+    pas de session. On lit donc par blocs et on coupe au premier octet de
+    trop."""
+    morceaux: list[bytes] = []
+    total = 0
+    while bloc := await fichier.read(_BLOC_OCTETS):
+        total += len(bloc)
+        if total > TAILLE_MAX_OCTETS:
+            raise ErreurDepot(
+                "fichier_trop_lourd",
+                f"Le fichier est trop lourd (maximum "
+                f"{TAILLE_MAX_OCTETS // (1024 * 1024)} Mo).",
+                413,
+            )
+        morceaux.append(bloc)
+    return b"".join(morceaux)
+
+
+@router_public.post("/{jeton}/pieces", status_code=201)
+async def deposer_piece(
+    jeton: str,
+    requete: Request,
+    session: SessionDep,
+    # `file` et non `fichier` : nom de champ multipart verrouillé avec la
+    # page publique.
+    file: UploadFile = File(...),
+    type_piece: str | None = Form(None),
+) -> ReponseDepotPiece:
+    """Le client dépose une pièce. Contrôles dans l'ordre : lien, rate limiting,
+    plafond de pièces, taille bornée, magic bytes, PDF actif, dédup, puis verdicts
+    de conformité (face de carte manquante)."""
+    _garder(requete)
+    lien = _lien_ou_404(session, jeton)
+    _compter_requete_jeton(session, lien)
+
+    # On compte les pièces que LE CLIENT a déposées dans la fenêtre
+    # glissante : compter toutes les pièces du dossier fermerait la porte à
+    # un client dont le CGP a déjà déposé quinze pièces. Le compte se relit en
+    # base, aucun état en mémoire à perdre au redémarrage.
+    deposees = session.execute(
+        sa.select(sa.func.count(PieceDossier.id)).where(
+            PieceDossier.personne_id == lien.personne_id,
+            PieceDossier.deposee_par_client.is_(True),
+            PieceDossier.supprime_le.is_(None),
+            PieceDossier.televerse_le >= datetime.now(timezone.utc) - FENETRE_DEPOTS,
+        )
+    ).scalar_one()
+    # Une pièce retirée par le client compte encore : sinon déposer puis retirer
+    # en boucle ferait sauter la borne.
+    deposees += _retraits_recents(session, lien.personne_id)
+    if deposees >= DEPOTS_MAX_PAR_FENETRE:
+        raise ErreurDepot(
+            "trop_de_pieces",
+            "Trop de documents déposés ces dernières semaines : réessayez dans "
+            "quelques jours, ou écrivez à votre conseiller.",
+            429,
+        )
+
+    if type_piece is not None and type_piece not in PIECES_PAR_ID:
+        raise ErreurDepot("type_piece_inconnu", "Type de pièce inconnu.", 422)
+
+    contenu = await _lire_borne(file)
+    if not contenu:
+        raise ErreurDepot("fichier_vide", "Le fichier est vide.", 400)
+
+    # Le content-type déclaré vient du client : on tranche sur les octets
+    # d'en-tête, et on refuse tout ce qui n'est pas une pièce attendue.
+    # Message lu par le CLIENT : accents compris.
+    detection = detecter_type(contenu[:16])
+    if detection is None:
+        raise ErreurDepot(
+            "type_fichier_refuse",
+            "Ce type de fichier n'est pas accepté : envoyez un PDF ou une "
+            "photo (JPEG ou PNG).",
+            415,
+        )
+    mime, extension = detection
+
+    # PDF actif : un lancement de programme, un fichier embarqué ou un appel de
+    # partage réseau s'ouvriraient ensuite dans le lecteur PDF du CGP. Un tel PDF
+    # n'est pas refusé : ses pages aplaties en images sont gardées à sa place,
+    # l'original ne l'est pas. Un formulaire à script n'est pas actif. Route
+    # PUBLIQUE non authentifiée : l'analyse et le rendu ne tournent jamais dans le
+    # process de la requête (bombe zlib possible dès l'ouverture du PDF), mais
+    # dans des sous-processus bornés mémoire/temps. Un SEUL passage d'analyse rend
+    # le verdict.
+    # raccourci: analyse synchrone dans la requête, plafond 512 Mo / 10 s ;
+    # passer par une file si le portail prend du volume.
+    if mime == "application/pdf":
+        recu = await run_in_threadpool(recevoir_pdf_borne, contenu)
+        if recu.verdict is None:
+            raise ErreurDepot(
+                "pdf_illisible_refuse",
+                "Ce PDF n'a pas pu être vérifié : déposez un PDF standard.",
+                415,
+            )
+        if recu.verdict == VERDICT_PROTEGE:
+            # Un mot de passe utilisateur non vide obtient un message dédié,
+            # distinct du refus générique de contenu actif.
+            raise ErreurDepot(
+                "pdf_protege_refuse",
+                "Ce PDF est protégé par un mot de passe : déposez-le "
+                "sans protection.",
+                415,
+            )
+        if recu.verdict == VERDICT_ILLISIBLE:
+            # Un PDF tronqué ne doit pas rendre « bien reçue ».
+            raise ErreurDepot(
+                "pdf_illisible_refuse",
+                "Ce PDF ne s'ouvre pas : il est peut-être incomplet. "
+                "Enregistrez-le de nouveau en PDF (Imprimer, puis Enregistrer "
+                "au format PDF) et déposez cette copie.",
+                415,
+            )
+        if recu.contenu is None:
+            raise ErreurDepot(
+                "pdf_actif_refuse",
+                "Ce PDF embarque un programme ou un fichier, et ne peut pas être "
+                "accepté. Enregistrez-le de nouveau en PDF (Imprimer, puis "
+                "Enregistrer au format PDF) et déposez cette copie.",
+                415,
+            )
+        contenu = recu.contenu
+
+    # Lecture bornée : `verdict_pdf` ne décompresse pas le contenu des pages,
+    # pdfplumber si, et 20 Ko de PDF peuvent y prendre 1,4 Go. Illisible dans la
+    # borne, la pièce est ACCEPTÉE sans aucune lecture en process et le contrôle
+    # s'abstient (doctrine de prudence, services/controle_depot.py).
+    lisible = mime != "application/pdf" or await run_in_threadpool(
+        lecture_pdf_bornee, contenu
+    )
+
+    # Dédup par personne : le même contenu déjà au dossier n'est ni réécrit ni
+    # dupliqué, et le client le sait (« déjà reçue »).
+    empreinte = hashlib.sha256(contenu).hexdigest()
+    deja = session.execute(
+        sa.select(PieceDossier.id)
+        .where(
+            PieceDossier.personne_id == lien.personne_id,
+            PieceDossier.sha256 == empreinte,
+            PieceDossier.supprime_le.is_(None),
+        )
+        .limit(1)
+    ).scalar_one_or_none()
+    if deja is not None:
+        lien_depot.marquer_ouvert(lien)
+        session.commit()
+        # Le client renvoie une pièce déjà reçue : il revoit ce que le
+        # contrôle en avait dit, sinon il croirait l'avertissement effacé.
+        return ReponseDepotPiece(
+            recu=True,
+            deja_presente=True,
+            verdicts=controle_depot.verdicts_clients_par_piece(
+                session, [deja]
+            ).get(deja, []),
+        )
+
+    piece_id = uuid.uuid4()
+    piece = PieceDossier(
+        id=piece_id,
+        personne_id=lien.personne_id,
+        type=type_piece if type_piece in _TYPES_CGP_COMMUNS else "autre",
+        type_piece=type_piece,
+        # Nom sûr (`nom_de_piece_sur`) : sans contrôle ni bidirectionnel, sans
+        # chemin, extension des octets.
+        nom_fichier=nom_de_piece_sur(file.filename, extension, repli="piece-client"),
+        chemin_stockage=stockage_documents._cle_piece(piece_id, extension),
+        taille_octets=len(contenu),
+        mime=mime,
+        sha256=empreinte,
+        # Aucun conseiller derrière : c'est le client qui dépose.
+        televerse_par=None,
+        deposee_par_client=True,
+        # Posé côté Python et pas laissé au défaut serveur : le défaut
+        # vaut transaction_timestamp(), et « déposée depuis la création
+        # du lien » (quota, pièces reçues) se compare à un `cree_le` lui
+        # aussi posé côté Python (services/lien_depot.py).
+        televerse_le=datetime.now(timezone.utc),
+    )
+
+    # Storage AVANT la ligne (même ordre que les pièces du CGP) : un objet sans
+    # ligne n'est qu'un déchet silencieux, une ligne sans objet est un dossier qui
+    # ment. La panne Storage sort dans la forme plate du portail : la page client
+    # ne parle pas l'enveloppe `{"erreur": ...}` de l'API.
+    try:
+        stockage_documents.enregistrer_piece(piece_id, contenu, mime, extension)
+    except ErreurApi as exc:
+        raise ErreurDepot(
+            "depot_indisponible",
+            "Le dépôt est momentanément indisponible. Réessayez dans "
+            "quelques minutes.",
+            503,
+        ) from exc
+
+    session.add(piece)
+    lien_depot.marquer_ouvert(lien)
+    try:
+        # Flush avant de persister les verdicts : ils s'accrochent à la
+        # ligne, elle doit exister. L'index unique partiel tranche donc ici
+        # plutôt qu'au commit, même conséquence.
+        session.flush()
+        # Illisible dans la borne (`lisible` faux) : aucune relecture en
+        # process, l'abstention s'écrit directement.
+        if lisible:
+            verdicts = controle_depot.persister_verdicts(session, piece, contenu)
+        else:
+            controle_depot.dire_l_abstention(session, piece)
+            verdicts = []
+        relances_pieces.annuler_si_dossier_complet(session, lien.personne_id)
+        # Dossier encore incomplet : la relance automatique laisse au client
+        # sept jours après ce qu'il vient d'envoyer.
+        relances_pieces.accorder_repit_apres_depot(
+            session, lien.personne_id, datetime.now(timezone.utc)
+        )
+        session.commit()
+    except IntegrityError:
+        # Course entre deux POST simultanés du même contenu : tous deux passent le
+        # SELECT de garde, l'index unique partiel
+        # `uq_piece_dossier_personne_sha256` tranche. Le perdant constate « déjà
+        # reçue », comme s'il était arrivé deuxième au SELECT. L'objet Storage du
+        # perdant reste orphelin : déchet silencieux assumé, jamais une ligne qui
+        # ment.
+        session.rollback()
+        lien_depot.marquer_ouvert(lien)
+        session.commit()
+        return ReponseDepotPiece(recu=True, deja_presente=True)
+    return ReponseDepotPiece(
+        recu=True,
+        deja_presente=False,
+        verdicts=controle_depot.verdicts_clients(verdicts),
+    )
+
+
+# Refus du retrait par le client, lus par lui tels quels. Introuvable : UN message
+# pour tout ce qui n'est pas une pièce de ce lien (inexistante, du cabinet, d'une
+# autre personne, d'un lien précédent, déjà retirée) : un identifiant deviné
+# n'apprend rien.
+MESSAGE_PIECE_INTROUVABLE = (
+    "Ce document n'est plus disponible. Rechargez la page."
+)
+MESSAGE_PIECE_DEJA_TRAITEE = (
+    "Votre conseiller a déjà traité ce document : contactez-le pour le retirer."
+)
+
+
+#: Le début de la ligne de Journal d'un retrait par le client : le quota de
+#: dépôts la recompte (`_retraits_recents`), elle ne se reformule donc pas
+#: sans lui.
+PREFIXE_RETRAIT_CLIENT = "Le client a retiré la pièce "
+
+
+def _deja_traitee(piece: PieceDossier) -> bool:
+    """Le CONSEILLER s'est-il déjà servi de cette pièce ? Trace posée par un
+    geste de sa part : la checklist d'une capture d'écran cochée
+    (`controle_capture`).
+
+    raccourci: le retypage par le CGP et la simple consultation ne laissent
+    aucune trace et ne comptent donc pas."""
+    return piece.controle_capture is not None
+
+
+def _retraits_recents(session: SessionSql, personne_id: uuid.UUID) -> int:
+    """Les retraits du client sur la fenêtre du quota de dépôts : sans eux,
+    déposer puis retirer en boucle sur un lien volé contournait les trente
+    dépôts par fenêtre (la ligne retirée ne se compte plus), au prix d'une
+    analyse PDF et d'un stockage à chaque tour.
+
+    raccourci: compté sur les lignes de Journal du retrait (sans auteur, au
+    préfixe `PREFIXE_RETRAIT_CLIENT`), aucune colonne neuve. Upgrade : un
+    compteur sur `lien_depot` si le Journal change de forme."""
+    return session.execute(
+        sa.select(sa.func.count(Interaction.id)).where(
+            Interaction.personne_id == personne_id,
+            Interaction.auteur_id.is_(None),
+            Interaction.texte.startswith(PREFIXE_RETRAIT_CLIENT, autoescape=True),
+            Interaction.created_at >= datetime.now(timezone.utc) - FENETRE_DEPOTS,
+        )
+    ).scalar_one()
+
+
+@router_public.delete("/{jeton}/pieces/{piece_id}", status_code=204)
+def retirer_piece_deposee(
+    jeton: str, piece_id: str, requete: Request, session: SessionDep
+) -> Response:
+    """Le client retire une pièce qu'il a déposée par erreur : la pièce disparaît
+    totalement, de l'espace du CGP comme de son lien de dépôt.
+
+    Mêmes gardes que le dépôt (IP, jeton vivant, compteur du jeton). La
+    pièce doit être une pièce de CE lien (`_du_lien`, la définition même de
+    ce que la page lui montre) : jamais une pièce du cabinet, d'une autre
+    personne ou d'un lien précédent. `piece_id` arrive en texte : un
+    identifiant mal formé rend le même 404 qu'une pièce d'autrui, pas un
+    422 qui dirait autre chose.
+
+    SUPPRESSION PHYSIQUE, et non la suppression douce du CGP. La doctrine du soft
+    delete protège ce qui appartient au dossier opposable ; une pièce dont le
+    conseiller ne s'est pas servi (`_deja_traitee`) n'en fait pas partie, et le
+    client demande qu'elle disparaisse. La garder laisserait en base son empreinte
+    et sa lecture (état civil d'une bande MRZ compris) : exactement ce qu'un dépôt
+    par erreur ne doit pas laisser. Les verdicts partent avec elle (FK `ON DELETE
+    CASCADE`).
+
+    La trace : une ligne au Journal de la fiche (interaction sans auteur),
+    le nom de la pièce (libellé métier, nom du fichier) et sa date, jamais
+    son contenu. Elle compte aussi au quota de dépôts (`_retraits_recents`).
+
+    Ordre : la ligne d'abord, l'objet Storage ensuite (même ordre que la
+    suppression d'une fiche, `base_client`) ; une panne Storage laisse un
+    déchet journalisé, jamais une ligne qui ment."""
+    _garder(requete)
+    lien = _lien_ou_404(session, jeton)
+    _compter_requete_jeton(session, lien)
+    try:
+        identifiant = uuid.UUID(piece_id)
+    except ValueError:
+        raise ErreurDepot("piece_introuvable", MESSAGE_PIECE_INTROUVABLE, 404)
+    piece = session.execute(
+        sa.select(PieceDossier)
+        .where(PieceDossier.id == identifiant, *_du_lien(lien))
+        .with_for_update()
+    ).scalar_one_or_none()
+    if piece is None:
+        raise ErreurDepot("piece_introuvable", MESSAGE_PIECE_INTROUVABLE, 404)
+    if _deja_traitee(piece):
+        raise ErreurDepot("piece_deja_traitee", MESSAGE_PIECE_DEJA_TRAITEE, 409)
+
+    libelle = libelle_affiche(piece.type_piece, piece.type, piece.nom_fichier)
+    nom = f"{libelle} ({piece.nom_fichier})" if libelle != piece.nom_fichier else libelle
+    chemin = piece.chemin_stockage
+    texte = (
+        f"{PREFIXE_RETRAIT_CLIENT}{nom} déposée le "
+        f"{formats.date_courte(date_paris(piece.televerse_le))}"
+    )
+    session.add(
+        Interaction(personne_id=piece.personne_id, auteur_id=None, texte=texte)
+    )
+    session.execute(sa.delete(PieceDossier).where(PieceDossier.id == piece.id))
+    lien_depot.marquer_ouvert(lien)
+    session.commit()
+    try:
+        stockage_documents.supprimer_piece(chemin)
+    except Exception:  # noqa: BLE001 - la suppression est déjà commitée
+        logger.exception(
+            "Pièce retirée par le client, objet Storage resté en place "
+            "(à balayer) : cle=%s",
+            chemin,
+        )
+    return Response(status_code=204)
+
+
+def _coordonnees_valides(brutes: dict) -> dict[str, str]:
+    """Le sous-ensemble exploitable du bloc coordonnées : champs de la
+    liste blanche, chaînes non vides, mono-lignes, bornées (le reste est
+    ignoré, une valeur vide n'efface rien).
+
+    VIDER N'EFFACE PAS, et c'est une DÉCISION. Sur un formulaire vide, tout champ
+    non rempli serait « je n'ai rien à corriger ». Pré-rempli, un champ que le
+    client EFFACE devient ambigu : « je n'ai pas d'adresse », ou un doigt qui a
+    glissé sur un téléphone. On garde la valeur. Motif : ce canal n'a pas de
+    compte derrière lui, il peut CORRIGER une donnée mais pas la détruire ; une
+    suppression accidentelle emporterait l'email par lequel on renvoie un lien,
+    sans annulation possible et sans que le conseiller en soit averti. Le client
+    qui n'a réellement plus d'adresse le dit à son conseiller, la carte le lui
+    écrit.
+
+    Une valeur inexploitable (type faux, démesurée, multi-ligne, email
+    sans arobase) vaut 422. Les gardes vivent dans
+    `services/coordonnees.py` (partagées avec le miroir du bilan : deux canaux
+    écrivent ces colonnes, une seule définition).
+
+    CE 422 EST ATTEIGNABLE PAR UN CLIENT ORDINAIRE : un `type="email"` ne bloque
+    pas la soumission, la page envoie quand même. Le message NOMME donc le champ
+    et dit quoi faire, comme le refus de pièce (« Ce type de fichier n'est pas
+    accepté : envoyez un PDF ou une photo »). Le portail est la seule surface du
+    produit sans compte derrière : qui le lit n'a personne à appeler."""
+    posees: dict[str, str] = {}
+    for champ in CHAMPS_COORDONNEES:
+        valeur = brutes.get(champ)
+        if valeur in (None, ""):
+            continue
+        if coordonnee_inexploitable(champ, valeur):
+            raise ErreurDepot("champs_invalides", MESSAGES_COORDONNEE[champ], 422)
+        epuree = valeur.strip()
+        if not epuree:
+            continue
+        posees[champ] = epuree
+    return posees
+
+
+@router_public.post("/{jeton}/formulaire", status_code=201)
+def soumettre_formulaire(
+    jeton: str,
+    requete: Request,
+    corps: CorpsFormulaireDepot,
+    session: SessionDep,
+) -> ReponseFormulaireDepot:
+    """Le client confirme ses COORDONNÉES. Les coordonnées non vides s'écrivent
+    sur la personne (le client fait foi). La soumission ne consomme PAS le lien
+    (il sert aussi au dépôt de pièces) ; chacune est conservée. Une clé inconnue
+    du corps (anciens questionnaires) est ignorée : un front resté en cache ne
+    fait pas perdre les coordonnées."""
+    _garder(requete)
+    lien = _lien_ou_404(session, jeton)
+    _compter_requete_jeton(session, lien)
+
+    coordonnees = _coordonnees_valides(corps.coordonnees or {})
+
+    personne = session.get(Personne, lien.personne_id)
+    # Une adresse du cabinet n'est jamais celle du client
+    # (`services/adresses_du_cabinet`).
+    if est_une_adresse_du_cabinet(session, personne.cabinet_id, coordonnees.get("email")):
+        raise ErreurDepot("email_adresse_du_cabinet", MESSAGE_ADRESSE_DU_CABINET_CLIENT, 422)
+    for champ, valeur in coordonnees.items():
+        setattr(personne, champ, valeur)
+
+    # La ligne de soumission reste écrite : c'est elle qui trace « le client
+    # a répondu, tel jour », et le journal comme la fiche s'y adossent.
+    session.add(
+        SoumissionDepot(
+            personne_id=lien.personne_id,
+            lien_depot_id=lien.id,
+            coordonnees=coordonnees,
+            # Posé côté Python, même raison que televerse_le au POST
+            # pièces : comparable à un cree_le posé côté Python dans la
+            # même transaction (tests) et horodate la soumission réelle.
+            soumis_le=datetime.now(timezone.utc),
+        )
+    )
+    lien_depot.marquer_ouvert(lien)
+    session.commit()
+    return ReponseFormulaireDepot(recu=True, champs_manquants=[])
+
+
+def _ligne_de_drive_indisponible() -> ErreurDepot:
+    """Le refus unique d'une ligne du drive, quelle que soit sa catégorie : pièce
+    ou document."""
+    return ErreurDepot(
+        "ligne_indisponible", MESSAGE_LIGNE_DRIVE_INDISPONIBLE, 404
+    )
+
+
+@router_public.get("/{jeton}/documents")
+def documents_du_client(
+    jeton: str, requete: Request, session: SessionDep
+) -> dict:
+    """Le DRIVE du client : ce qu'il a déposé et les documents de conformité qui
+    lui sont destinés. Liste blanche, refusée par défaut : le portail s'ouvre SANS
+    COMPTE, sur un jeton qui peut être transféré, imprimé, retrouvé dans une boîte
+    mail."""
+    _garder(requete)
+    lien = _lien_ou_404(session, jeton)
+    _compter_requete_jeton(session, lien)
+    lien_depot.marquer_ouvert(lien)
+    session.commit()
+    return {
+        "elements": [
+            {
+                "categorie": ligne.categorie,
+                "id": str(ligne.id),
+                "libelle": ligne.libelle,
+                "date": ligne.date,
+            }
+            for ligne in drive_client.lignes(session, lien.personne_id)
+        ]
+    }
+
+
+@router_public.get("/{jeton}/documents/{categorie}/{cible_id}")
+def telecharger_du_drive(
+    jeton: str, categorie: str, cible_id: str, requete: Request, session: SessionDep
+) -> Response:
+    """Télécharge une ligne du drive.
+
+    L'AUTORISATION EST RELUE DEPUIS LE MAGASIN, jamais depuis la liste servie
+    plus tôt : le jeton est public, un identifiant deviné doit se heurter à la
+    même règle que l'affichage. Un refus unique pour tous les cas (inconnu,
+    hors liste blanche, appartenant à quelqu'un d'autre) : il n'apprend donc
+    rien à qui essaie."""
+    _garder(requete)
+    lien = _lien_ou_404(session, jeton)
+    _compter_requete_jeton(session, lien)
+    # Ce téléchargement prolonge l'échéance du lien, comme les autres routes du
+    # portail.
+    lien_depot.marquer_ouvert(lien)
+    session.commit()
+    try:
+        identifiant = uuid.UUID(cible_id)
+    except ValueError:
+        raise _ligne_de_drive_indisponible() from None
+    if not drive_client.autorise(session, lien.personne_id, categorie, identifiant):
+        raise _ligne_de_drive_indisponible()
+
+    if categorie == "document":
+        # La version LA PLUS OFFICIELLE : le PDF signé dès qu'il existe, la
+        # finalisation sinon - le client reçoit ce qui fait foi, jamais une
+        # version dépassée par sa propre signature.
+        lecture = stockage_documents.lire_pdf_officiel(identifiant)
+        if lecture is None:
+            raise _ligne_de_drive_indisponible()
+        contenu, _ = lecture
+        return Response(content=contenu, media_type="application/pdf")
+
+    piece = session.get(PieceDossier, identifiant)
+    contenu = stockage_documents.lire_piece(piece.chemin_stockage)
+    if contenu is None:
+        raise _ligne_de_drive_indisponible()
+    return Response(
+        content=contenu,
+        media_type=piece.mime,
+        # `attachment`, jamais `inline` : `nom_fichier` vient du dépôt CLIENT, non
+        # authentifié - un octet de contrôle (CRLF) dans un `inline;
+        # filename="..."` non échappé casse la réponse (500 par pièce).
+        # `entete_disposition` échappe systématiquement (RFC 6266) et suit la
+        # doctrine du module (`services/securite_fichiers.py`) : jamais rendu
+        # inline.
+        headers={"Content-Disposition": entete_disposition(piece.nom_fichier)},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Côté CGP : le bloc « Lien de dépôt » de la fiche.
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/personnes/{personne_id}/lien-depot",
+    response_model=LienDepotCree,
+    status_code=201,
+)
+def generer_lien(
+    personne_id: uuid.UUID,
+    session: SessionDep,
+    utilisateur: UtilisateurDep,
+    renouveler: bool = False,
+) -> LienDepotCree:
+    """Obtenir ou créer : le lien VIVANT est rendu tel quel (jeton relisible), un
+    lien neuf ne naît que s'il n'y en a aucun. La révocation du précédent n'arrive
+    QUE sur `renouveler=true` (bouton Renouveler de la fiche, geste explicite) :
+    jamais de lien tué en silence par une composition de mail.
+
+    Relances de pièces : programmées à la première création seulement ; un
+    renouvellement conserve leurs échéances (jamais repoussées) et réécrit les
+    corps en attente avec la nouvelle URL."""
+    personne = personne_du_perimetre(session, utilisateur, personne_id)
+    if renouveler:
+        remplacait = lien_depot.lien_vivant(session, personne.id) is not None
+        lien, jeton = lien_depot.creer_lien(
+            session, personne.id, cree_par=utilisateur.id
+        )
+        if remplacait:
+            emails_programmes.remplacer_url_depot(
+                session, personne.id, lien_depot.url_publique(jeton)
+            )
+        else:
+            # Rien à remplacer : ce renouvellement est une première
+            # création (lien expiré ou jamais créé), il emporte ses
+            # relances comme le chemin nominal.
+            relances_pieces.programmer_relances(
+                session, personne, lien.cree_le, lien_depot.url_publique(jeton),
+                utilisateur.id,
+            )
+    else:
+        lien, jeton, cree = lien_depot.obtenir_ou_creer(
+            session, personne.id, cree_par=utilisateur.id
+        )
+        if cree:
+            relances_pieces.programmer_relances(
+                session, personne, lien.cree_le, lien_depot.url_publique(jeton),
+                utilisateur.id,
+            )
+            # Un lien a pu être remplacé ici (vivant non relisible,
+            # antérieur à la migration 0045) : les corps encore en attente
+            # (rappel d'une avancée passée) pointeraient sur le lien mort.
+            # No-op quand rien n'est en attente.
+            emails_programmes.remplacer_url_depot(
+                session, personne.id, lien_depot.url_publique(jeton)
+            )
+    expire_le = lien.expire_le
+    session.commit()
+    return LienDepotCree(
+        jeton=jeton, chemin=f"/depot/{jeton}", expire_le=expire_le
+    )
+
+
+@router.get("/personnes/{personne_id}/lien-depot/mail", response_model=MailLienDepot)
+def mail_du_lien(
+    personne_id: uuid.UUID, session: SessionDep, utilisateur: UtilisateurDep
+) -> MailLienDepot:
+    """Le mail prérempli qui envoie le lien de dépôt au client : le lien vivant et
+    les pièces encore attendues, par rubrique. Rien n'est envoyé ici : l'écran
+    l'ouvre dans le circuit du mail manuel. 409 `lien_depot_absent` sans lien
+    vivant relisible."""
+    personne = personne_du_perimetre(session, utilisateur, personne_id)
+    return MailLienDepot(**mail_lien_depot.preparer(session, utilisateur, personne))
+
+
+@router.get("/personnes/{personne_id}/lien-depot", response_model=EtatLienDepot)
+def etat_lien(
+    personne_id: uuid.UUID, session: SessionDep, utilisateur: UtilisateurDep
+) -> EtatLienDepot:
+    """L'état du bloc de la fiche : le dernier lien non révoqué (`vivant` ou
+    `expire`, mention explicite), ou `aucun`. Un lien vivant sort avec son
+    `chemin` (jeton relisible) : la fiche affiche le lien en clair en permanence.
+    Les compteurs de pièces portent sur TOUTES les pièces client non supprimées de
+    la personne, tous liens confondus : le badge de la fiche parle du dossier, pas
+    d'un lien.
+
+    `pieces_manquantes` : ce que le client doit encore déposer, en toutes lettres.
+    Le seul nombre ne dirait pas au CGP qui relance par téléphone quoi demander.
+    Même source que la page publique et les relances : une seule définition de
+    « ce qui manque »."""
+    personne = personne_du_perimetre(session, utilisateur, personne_id)
+    dernier = lien_depot.dernier_lien(session, personne.id)
+    nb_recues, derniere_le = session.execute(
+        sa.select(
+            sa.func.count(PieceDossier.id), sa.func.max(PieceDossier.televerse_le)
+        ).where(
+            PieceDossier.personne_id == personne.id,
+            PieceDossier.deposee_par_client.is_(True),
+            PieceDossier.supprime_le.is_(None),
+        )
+    ).one()
+    if dernier is None:
+        etat = "aucun"
+    elif (
+        dernier.expire_le is not None
+        and dernier.expire_le < datetime.now(timezone.utc)
+    ):
+        # Ne concerne que les anciens liens à échéance : aujourd'hui, `expire_le`
+        # est nul et seul le CGP ferme un lien.
+        etat = "expire"
+    else:
+        etat = "vivant"
+    # Le chemin du lien vivant (jeton relisible, migration 0045). Nul sur
+    # un lien vivant d'avant la migration ou chiffré illisible : la fiche
+    # propose alors de renouveler.
+    jeton = lien_depot.jeton_clair(dernier) if etat == "vivant" else None
+    return EtatLienDepot(
+        etat=etat,
+        cree_le=dernier.cree_le if dernier else None,
+        expire_le=dernier.expire_le if dernier else None,
+        ouvert_le=dernier.ouvert_le if dernier else None,
+        revocable=etat == "vivant",
+        chemin=f"/depot/{jeton}" if jeton else None,
+        nb_pieces_recues=nb_recues,
+        derniere_piece_le=derniere_le,
+        pieces_manquantes=[
+            PieceManquanteCgp(type=piece.id, libelle=piece.libelle)
+            for piece in relances_pieces.attendues_manquantes(session, personne.id)
+        ],
+    )
+
+
+@router.get(
+    "/personnes/{personne_id}/pieces-demandees", response_model=PiecesDemandees
+)
+def pieces_demandees(
+    personne_id: uuid.UUID, session: SessionDep, utilisateur: UtilisateurDep
+) -> PiecesDemandees:
+    """Le choix du CGP pour cette personne (migration 0147), et le
+    référentiel entier pour la case à cocher.
+
+    `personnalise` faux : rien n'a encore été posé pour cette personne, et
+    `pieces` porte le calcul historique par étape : une suggestion de départ, pas
+    encore le choix du CGP. Cocher puis enregistrer (PUT) le fige."""
+    personne = personne_du_perimetre(session, utilisateur, personne_id)
+    if personne.pieces_demandees is not None:
+        choix = [p for p in personne.pieces_demandees if p in PIECES_PAR_ID]
+    else:
+        # Le défaut par étape ajusté à la situation (société, statut
+        # professionnel), le même que le portail et les relances.
+        choix = [p.id for p in relances_pieces.pieces_attendues_de(session, personne.id)]
+    return PiecesDemandees(
+        personnalise=personne.pieces_demandees is not None,
+        pieces=choix,
+        referentiel=[
+            PieceDuReferentiel(type=p.id, libelle=p.libelle, requis=p.requis)
+            for p in PIECES
+        ],
+    )
+
+
+@router.put(
+    "/personnes/{personne_id}/pieces-demandees", response_model=PiecesDemandees
+)
+def definir_pieces_demandees(
+    personne_id: uuid.UUID,
+    corps: PiecesDemandeesEcriture,
+    session: SessionDep,
+    utilisateur: UtilisateurDep,
+) -> PiecesDemandees:
+    """Fige le choix du CGP (migration 0147) : remplace, pour cette
+    personne, le calcul par étape dans `relances_pieces.attendues_manquantes`
+    - portail, relances et bloc de la fiche le lisent au prochain
+    chargement, sans nouveau lien à renvoyer. Une liste vide reste un choix posé
+    (`PiecesDemandees.personnalise`) : ne rien redemander à ce client-là,
+    délibérément, n'est pas la même chose qu'un dossier jamais ouvert sur cet
+    écran."""
+    personne = personne_du_perimetre(session, utilisateur, personne_id)
+    # Ids inconnus refusés plutôt qu'enregistrés en silence : un id qui ne
+    # se lit jamais nulle part est une faute de saisie du front, pas un
+    # choix.
+    inconnus = [p for p in corps.pieces if p not in PIECES_PAR_ID]
+    if inconnus:
+        raise ErreurApi(
+            "piece_inconnue",
+            f"Pièce(s) inconnue(s) du référentiel : {', '.join(inconnus)}.",
+            422,
+            {"pieces": inconnus},
+        )
+    # Dédupliqué, ordre du référentiel : deux CGP qui cochent la même case
+    # à quelques secondes d'écart ne doivent pas écrire un doublon, et
+    # l'affichage suit toujours le même ordre.
+    personne.pieces_demandees = [p.id for p in PIECES if p.id in set(corps.pieces)]
+    session.commit()
+    return pieces_demandees(personne_id, session, utilisateur)
+
+
+@router.delete("/personnes/{personne_id}/lien-depot", status_code=204)
+def revoquer_lien(
+    personne_id: uuid.UUID, session: SessionDep, utilisateur: UtilisateurDep
+) -> Response:
+    """Coupe l'accès : le lien du client ne s'ouvre plus, message unique du
+    portail. Idempotent : rien à révoquer rend aussi 204."""
+    personne = personne_du_perimetre(session, utilisateur, personne_id)
+    lien_depot.revoquer_liens(session, personne.id)
+    # Les relances en attente portent un lien qui ne s'ouvre plus (même doctrine
+    # pour la relance proposée envoyée à la main).
+    relances_pieces.annuler_relances(session, personne.id)
+    relance_proposee.annuler_relances_manuelles(session, personne.id)
+    session.commit()
+    return Response(status_code=204)
+
+
+# ---------------------------------------------------------------------------
+# Retypage d'une pièce par le CGP, et reflets d'une pièce acceptée dans le bilan.
+# ---------------------------------------------------------------------------
+
+
+def _piece_du_perimetre(
+    session: SessionSql, utilisateur: Utilisateur, piece_id: uuid.UUID
+) -> PieceDossier:
+    requete = restreindre_au_perimetre(
+        session,
+        sa.select(PieceDossier)
+        .join(Personne, PieceDossier.personne_id == Personne.id)
+        .where(PieceDossier.id == piece_id, PieceDossier.supprime_le.is_(None)),
+        utilisateur,
+    )
+    piece = session.execute(requete).scalar_one_or_none()
+    if piece is None:
+        raise introuvable("Pièce introuvable.")
+    return piece
+
+
+@router.patch("/pieces/{piece_id}/type", status_code=204)
+def retyper_piece(
+    piece_id: uuid.UUID,
+    corps: CorpsTypePiece,
+    session: SessionDep,
+    utilisateur: UtilisateurDep,
+) -> Response:
+    """Le CGP nomme (ou renomme) une pièce déposée.
+
+    Le sélecteur du portail est facultatif et vaut « Sans précision » par défaut :
+    une pièce peut arriver sans type fin, donc en `autre`, et doit pouvoir se
+    rattraper.
+
+    Ne touche qu'au type : le fichier, son stockage et son horodatage de
+    dépôt ne bougent pas.
+    """
+    piece = _piece_du_perimetre(session, utilisateur, piece_id)
+    if corps.type_piece not in PIECES_PAR_ID:
+        raise ErreurApi(
+            "type_piece_inconnu",
+            "Type de pièce inconnu.",
+            422,
+            {"type_piece": "valeur absente du référentiel des pièces"},
+        )
+    piece.type_piece = corps.type_piece
+    # `type` porte l'enum CGP historique à 5 valeurs : il suit le type fin quand
+    # celui-ci y existe, sinon la pièce reste `autre`. Même règle qu'au dépôt, une
+    # seule doctrine pour les deux chemins.
+    piece.type = (
+        corps.type_piece if corps.type_piece in _TYPES_CGP_COMMUNS else "autre"
+    )
+    session.commit()
+    # 204 et non la pièce sérialisée : son sérialisateur complet (libellé
+    # métier, verdicts, téléverseur) vit avec la liste des pièces. Le front
+    # réinvalide la liste, une seule définition de la pièce servie.
+    return Response(status_code=204)
+
+
+# Où l'acceptation d'une COLONNE se reflète dans le bilan.
+#
+# Sans reflet, accepter « Date de naissance » écrirait `personne.date_naissance`
+# et l'écran d'état civil, qui lit `personne1.dateNaissance` du bilan, RESTERAIT
+# VIDE. Le conseiller regarde l'écran où il vient de cliquer : pour lui, le clic
+# n'aurait pas marché.
+#
+# Pire que l'affichage, la PERTE : le miroir du bilan
+# (`routers/fiche_patrimoniale`) redescend `personne1.nom` sur la colonne en
+# ÉCRASANT - c'est sa doctrine, la fiche est l'endroit où une identité se corrige.
+# Un nom accepté depuis une pièce serait donc détruit au premier autosave du
+# bilan, qui y remettrait la valeur d'avant.
+#
+# Le triplet : (clé bilan, sous `personne1` ?, écrase ?). L'identité s'ÉCRIT
+# même sur une case remplie - le clic d'acceptation est un arbitrage explicite,
+# du même rang qu'une saisie sur la fiche, et ne pas écrire livre la colonne au
+# miroir inverse. L'adresse se POSE seulement : elle est COMMUNE au foyer
+# et la pièce d'UNE personne ne doit pas écraser sans confirmation l'adresse que
+# le foyer a saisie.
+_REFLETS_BILAN: dict[str, tuple[str, bool, bool]] = {
+    "nom": ("nom", True, True),
+    "prenom": ("prenom", True, True),
+    "date_naissance": ("dateNaissance", True, True),
+    "adresse": ("adresse", False, False),
+    "ville": ("ville", False, False),
+    "code_postal": ("codePostal", False, False),
+}
+
+

@@ -1,0 +1,116 @@
+# LES PAYS À RISQUE DE LA LCB-FT : TROIS LISTES OFFICIELLES, CHACUNE DATÉE ET SOURCÉE
+# (2026-10-08). Garde : `tests/test_pays_a_risque.py`.
+#
+# Une BASE relue, pas un appel au runtime (doctrine « la connaissance du métier = une base
+# actualisée, pas une recherche web par requête ») : le site du GAFI répond 403 depuis une
+# box (mur anti-robot), et une liste qui change trois fois par an se relit à la main après
+# chaque plénière, puis se versionne ici.
+#
+# LES TROIS LISTES :
+#   - `gafi_appel_a_action` : la « liste noire » du GAFI, juridictions à haut risque
+#     faisant l'objet d'un appel à l'action ;
+#   - `gafi_surveillance_renforcee` : la « liste grise » du GAFI, juridictions sous
+#     surveillance renforcée ;
+#   - `ue_pays_tiers_haut_risque` : l'annexe du règlement délégué (UE) 2016/1675, version
+#     consolidée. C'est elle que vise l'art. L.561-10 du CMF (vigilance complémentaire).
+#
+# QUAND LA RELIRE : après chaque plénière du GAFI (février, juin, octobre) et après chaque
+# règlement délégué qui modifie le 2016/1675 (la Commission suit le GAFI avec quelques mois
+# de retard : l'Algérie et la Namibie, sorties de la liste grise en juin 2026, restent sur
+# la liste UE tant qu'un règlement ne les en retire pas). La garde
+# `tests/test_pays_a_risque.py` avertit, sans rougir la CI, quand `relue_le`
+# dépasse `a_relire_apres_jours`.
+#
+# COMMENT LA RELIRE (constaté le 2026-10-08) :
+#   - liste UE : le portail EUR-Lex est derrière un défi anti-robot, mais le dépôt de
+#     l'Office des publications répond sans : la notice
+#     http://publications.europa.eu/resource/celex/32016R1675 (en-tête
+#     `Accept: application/xml;notice=branch`) liste les versions consolidées
+#     (`02016R1675-AAAAMMJJ`) et les actes modificatifs ; le texte consolidé se lit en
+#     XHTML depuis la notice de la version la plus récente ;
+#   - GAFI : fatf-gafi.org répond 403 (Cloudflare) au poste comme à la box, navigateur
+#     sans tête compris. Les listes ci-dessous sont celles des déclarations publiques du
+#     19 juin 2026, recoupées sur le compte rendu officiel du Trésor américain (ajouts et
+#     retraits) et sur deux relevés publics concordants de la liste entière.
+#   - Relue le 2026-11-02 après la plénière des 28 au 30 octobre 2026 (fatf-gafi.org toujours
+#     en 403) : sortent de la liste grise la Bulgarie, la Côte d'Ivoire, la RD Congo et Monaco,
+#     aucune entrée ; liste noire inchangée. Recoupé sur la dépêche de l'agence Reuters et
+#     quatre relevés publics concordants de la liste entière (18 juridictions). Liste UE :
+#     notice de l'Office des publications relue le même jour, dernière version consolidée
+#     toujours celle du 29 janvier 2026 (aucun acte modificatif après 2026/83) ; la Côte
+#     d'Ivoire, la RD Congo et Monaco y restent tant qu'un règlement ne les en retire pas.
+#
+# FORMES : ce que la fiche peut écrire pour ce pays (nom, variantes, nationalité au
+# masculin et au féminin), comparées sans accents ni casse, mot entier. Une forme AMBIGUË
+# n'y entre pas : « congolais » désigne aussi la République du Congo, qui n'est sur aucune
+# liste ; « coréen » et « soudanais » désignent aussi le voisin du sud ou du nord. Un trou
+# de reconnaissance se répare ici ; un faux positif ferait une alerte fausse.
+
+relue_le: 2026-11-02
+a_relire_apres_jours: 150
+
+listes:
+  - cle: gafi_appel_a_action
+    libelle: "Juridictions à haut risque faisant l'objet d'un appel à l'action (GAFI)"
+    court: liste noire du GAFI
+    au: 2026-10-30
+    texte: "Déclaration publique du GAFI, plénière des 28 au 30 octobre 2026 (inchangée depuis juin 2026)"
+    source: https://www.fatf-gafi.org/en/topics/high-risk-and-other-monitored-jurisdictions.html
+    recoupee_sur:
+      - https://www.fatf-gafi.org/en/publications/Fatfgeneral/outcomes-fatf-plenary-october-2026.html
+      - https://complyadvantage.com/insights/fatf-plenary-october-2026-four-grey-list-exits-a-virtual-asset-review-and-a-new-focus-on-scam-compounds/
+    pays: [KP, IR, MM]
+
+  - cle: gafi_surveillance_renforcee
+    libelle: "Juridictions sous surveillance renforcée (GAFI)"
+    court: liste grise du GAFI
+    au: 2026-10-30
+    texte: "Déclaration publique du GAFI, plénière des 28 au 30 octobre 2026 (retraits : Bulgarie, Côte d'Ivoire, RD Congo, Monaco ; aucun ajout)"
+    source: https://www.fatf-gafi.org/en/topics/high-risk-and-other-monitored-jurisdictions.html
+    recoupee_sur:
+      - https://www.fatf-gafi.org/en/publications/Fatfgeneral/outcomes-fatf-plenary-october-2026.html
+      - https://www.devdiscourse.com/article/international/3999788-fatf-removes-bulgaria-congo-ivory-coast-and-monaco-from-grey-list-but-leaves-vietnam-on
+      - https://complyadvantage.com/insights/fatf-plenary-october-2026-four-grey-list-exits-a-virtual-asset-review-and-a-new-focus-on-scam-compounds/
+    pays: [AO, BO, BA, CM, HT, IQ, KE, KW, LA, LB, NP, PG, SS, SY, VE, VN, VG, YE]
+
+  - cle: ue_pays_tiers_haut_risque
+    libelle: "Pays tiers à haut risque de l'Union européenne (règlement délégué (UE) 2016/1675)"
+    court: liste UE des pays tiers à haut risque
+    au: 2026-01-29
+    texte: "Règlement délégué (UE) 2016/1675, version consolidée au 29 janvier 2026 (dernières modifications : règlements délégués (UE) 2026/46 et 2026/83)"
+    source: https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:02016R1675-20260129
+    recoupee_sur:
+      - http://publications.europa.eu/resource/celex/02016R1675-20260129
+    pays: [AF, DZ, AO, BO, VG, CM, CI, CD, HT, KE, LA, LB, MC, MM, NA, NP, SS, SY, TT, VU, VE, VN, YE, IR, KP, RU]
+
+pays:
+  AF: {nom: Afghanistan, formes: [afghan, afghane]}
+  DZ: {nom: Algérie, formes: [algérien, algérienne]}
+  AO: {nom: Angola, formes: [angolais, angolaise]}
+  BA: {nom: Bosnie-Herzégovine, formes: [bosnie, bosnien, bosnienne]}
+  BO: {nom: Bolivie, formes: [bolivien, bolivienne]}
+  CD: {nom: République démocratique du Congo, formes: [RD Congo, RDC, Congo-Kinshasa, République démocratique du Congo]}
+  CI: {nom: Côte d'Ivoire, formes: [ivoirien, ivoirienne]}
+  CM: {nom: Cameroun, formes: [camerounais, camerounaise]}
+  HT: {nom: Haïti, formes: [haïtien, haïtienne]}
+  IQ: {nom: Irak, formes: [Iraq, irakien, irakienne, iraquien, iraquienne]}
+  IR: {nom: Iran, formes: [iranien, iranienne]}
+  KE: {nom: Kenya, formes: [kényan, kényane, kenyan, kenyane]}
+  KP: {nom: Corée du Nord, formes: [nord-coréen, nord-coréenne, République populaire démocratique de Corée]}
+  KW: {nom: Koweït, formes: [koweïtien, koweïtienne]}
+  LA: {nom: Laos, formes: [laotien, laotienne, RDP lao]}
+  LB: {nom: Liban, formes: [libanais, libanaise]}
+  MC: {nom: Monaco, formes: [monégasque]}
+  MM: {nom: Myanmar, formes: [Birmanie, birman, birmane]}
+  NA: {nom: Namibie, formes: [namibien, namibienne]}
+  NP: {nom: Népal, formes: [népalais, népalaise]}
+  PG: {nom: Papouasie-Nouvelle-Guinée, formes: [papouan-néo-guinéen, papouane-néo-guinéenne]}
+  RU: {nom: Russie, formes: [Fédération de Russie, russe]}
+  SS: {nom: Soudan du Sud, formes: [sud-soudanais, sud-soudanaise]}
+  SY: {nom: Syrie, formes: [syrien, syrienne]}
+  TT: {nom: Trinité-et-Tobago, formes: [trinidadien, trinidadienne]}
+  VE: {nom: Venezuela, formes: [vénézuélien, vénézuélienne]}
+  VG: {nom: Îles Vierges britanniques, formes: [îles Vierges britanniques]}
+  VN: {nom: Viêt Nam, formes: [Vietnam, vietnamien, vietnamienne]}
+  VU: {nom: Vanuatu, formes: [vanuatais, vanuataise]}
+  YE: {nom: Yémen, formes: [yéménite]}

@@ -1,0 +1,19 @@
+{
+  "_lisez_moi": "Cas partagés de l'élision « de » / « d' » devant un nom. Rejoués par backend/tests/test_cas_elisions_partages.py (rapports/formats.de) et frontend/src/test/cas-elisions-partages.test.ts (lib/noms.deNom) : mêmes entrées, mêmes sorties. Voyelle, y suivi d'une consonne, œ et h muet élident ; y suivi d'une voyelle et h aspiré (liste explicite) n'élident pas.",
+  "cas": [
+    {"nom": "Emma ROUSSEL", "attendu": "d'Emma ROUSSEL"},
+    {"nom": "Gaston MOREAU", "attendu": "de Gaston MOREAU"},
+    {"nom": "Élise", "attendu": "d'Élise"},
+    {"nom": "ACME", "attendu": "d'ACME"},
+    {"nom": "Yannick", "attendu": "de Yannick"},
+    {"nom": "Yolande", "attendu": "de Yolande"},
+    {"nom": "Yves", "attendu": "d'Yves"},
+    {"nom": "Hélène", "attendu": "d'Hélène"},
+    {"nom": "Hugo", "attendu": "d'Hugo"},
+    {"nom": "Héloïse MOREL", "attendu": "d'Héloïse MOREL"},
+    {"nom": "Hugues MARCHAND", "attendu": "de Hugues MARCHAND"},
+    {"nom": "Harry LEFEBVRE", "attendu": "de Harry LEFEBVRE"},
+    {"nom": "Œdipe", "attendu": "d'Œdipe"},
+    {"nom": "  Emma ROUSSEL ", "attendu": "d'Emma ROUSSEL"}
+  ]
+}

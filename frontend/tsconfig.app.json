@@ -1,0 +1,52 @@
+{
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    // Le code inatteignable est une ERREUR de compilation. Rien dans la chaine ne
+    // le voyait : typescript-eslint eteint `no-unreachable` en s'en remettant a
+    // TypeScript, et TypeScript n'en fait qu'un avertissement d'editeur tant que
+    // ce drapeau n'est pas pose.
+    //
+    // Le declencheur est un cas reel : un `it(...)` ecrit dans une fabrique
+    // `vi.mock` apres son `return` n'a jamais tourne pendant deux semaines, et
+    // ni tsc, ni eslint, ni le compteur de tests ne l'ont signale. Le balayage
+    // a l'AST du jour rend zero instruction inatteignable : la garde part donc
+    // d'un depot propre, et le prochain cas sera rouge a la compilation.
+    "allowUnreachableCode": false,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "lib": [
+      "ES2020",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "noFallthroughCasesInSwitch": false,
+    "noImplicitAny": false,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    },
+    "skipLibCheck": true,
+    "strict": false,
+    // Le nul se type : un nul n'est pas un zéro, et sans ce drapeau rien ne
+    // vérifierait qu'un montant ou un taux inconnu soit traité comme tel.
+    // Pas d'assertion `!` ; le reste de `strict` reste à poser.
+    "strictNullChecks": true,
+    "target": "ES2020",
+    "types": [
+      "vitest/globals",
+      "node",
+      "@testing-library/jest-dom/vitest"
+    ],
+    "useDefineForClassFields": true
+  },
+  "include": [
+    "src"
+  ]
+}

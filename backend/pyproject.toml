@@ -1,0 +1,71 @@
+[project]
+name = "crm-prospection-backend"
+version = "0.1.0"
+description = "API du CRM Prospection : leads, prospects, bilan patrimonial, conformité client."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlalchemy>=2.0",
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
+    "pydantic-settings>=2.6",
+    "pyjwt[crypto]>=2.15",
+    # Chiffrement au repos des secrets (Fernet).
+    "cryptography>=44",
+    # Appels sortants (Google, Yousign, registre des gels).
+    "httpx>=0.28",
+    # Téléchargement des photos d'import avec une empreinte TLS de navigateur.
+    "curl-cffi>=0.16.0",
+    # Documents réglementaires : gabarits Jinja2 puis PDF par Chromium headless.
+    "jinja2>=3.1.6",
+    "playwright>=1.62.0",
+    # Corps multipart/form-data (dépôt de pièces, photos, images de signature).
+    "python-multipart>=0.0.32",
+    # Lecture bornée et aplatissement des PDF déposés.
+    "pdfplumber>=0.11.10",
+    "pypdfium2>=5.12.1",
+    "pillow>=13.0.0",
+    # Nettoyage du HTML saisi dans l'éditeur riche.
+    "nh3>=0.3.7",
+    # Référentiel des pays à risque (app/services/pays_a_risque.yaml).
+    "pyyaml>=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-xdist>=3.6",
+    "ruff>=0.14",
+]
+
+[tool.ruff]
+# Le dépôt écrit large (docstrings de doctrine, commentaires longs) : 100 est
+# la mesure du code existant, pas un choix neuf.
+line-length = 100
+target-version = "py312"
+# Les migrations générées ne sont pas reformatées.
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+# Le socle par défaut de ruff, et rien de plus : `F` (pyflakes) est la règle
+# qui compte ici - import non utilisé, variable posée et jamais lue, nom non
+# défini. Élargir demanderait un arbitrage d'équipe ; refuser un import mort
+# n'en demande aucun.
+select = ["E4", "E7", "E9", "F"]
+# `l` comme variable de compréhension : 140 occurrences, aucune ambiguïté réelle
+# dans ce dépôt (aucune ne côtoie un `1` ou un `I`). Les renommer toucherait
+# quarante fichiers pour un gain de lisibilité discutable. À rouvrir à froid
+# si l'équipe le veut.
+ignore = ["E741"]
+
+[tool.ruff.lint.per-file-ignores]
+# Deux idiomes de pytest, pas deux défauts :
+# - `F811` : un argument de fixture porte le nom d'un helper importé en tête
+#   du fichier. C'est la mécanique de pytest, pas une redéfinition.
+# - `E402` : les longs fichiers de test posent leurs imports par section, au
+#   plus près du bloc qui les lit.
+"tests/**" = ["F811", "E402"]
+# Ce fichier de test écrit ses observations en une ligne (`obs(...); ...`) :
+# c'est la forme du fichier, pas une négligence.
+"tests/test_bilan_parcours_api.py" = ["F811", "E402", "E702"]

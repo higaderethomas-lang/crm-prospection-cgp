@@ -1,0 +1,3576 @@
+{
+  "_lisez_moi": "Cas de référence du bilan patrimonial. Lus par les DEUX suites de tests : les suites back (test_bilan_revenus.py, test_bilan_precaution.py) et front (bilan-revenus.test.ts, bilan-precaution.test.ts). Le front calcule pour afficher en direct, le back calcule pour les documents, les filtres et la base client : ce fichier est ce qui garantit qu'ils disent la même chose. Une règle qui change se change ici d'abord.",
+  "revenus": [
+    {
+      "nom": "Salaire, abattement de 10 %",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "montant_net": "60 000"
+      },
+      "abattement": 6000,
+      "imposable": 54000
+    },
+    {
+      "nom": "Salaire élevé, abattement plafonné (240 000 euros)",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "montant_net": "240000"
+      },
+      "abattement": 14555,
+      "imposable": 225445
+    },
+    {
+      "nom": "Petit salaire, plancher d'abattement",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "montant_net": "1000"
+      },
+      "abattement": 509,
+      "imposable": 491
+    },
+    {
+      "nom": "Salaire inférieur au plancher : on n'abat pas plus qu'on ne gagne",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "montant_net": "200"
+      },
+      "abattement": 200,
+      "imposable": 0
+    },
+    {
+      "nom": "BNC au micro",
+      "ligne": {
+        "categorie": "bnc",
+        "regime": "micro_bnc",
+        "montant_brut": "100000"
+      },
+      "abattement": 34000,
+      "imposable": 66000
+    },
+    {
+      "nom": "BNC à la déclaration contrôlée : aucun abattement",
+      "ligne": {
+        "categorie": "bnc",
+        "regime": "declaration_controlee",
+        "montant_brut": "100000"
+      },
+      "abattement": 0,
+      "imposable": 100000
+    },
+    {
+      "nom": "BIC micro, vente de marchandises",
+      "ligne": {
+        "categorie": "bic",
+        "regime": "micro_bic",
+        "sous_type": "vente",
+        "montant_brut": "100000"
+      },
+      "abattement": 71000,
+      "imposable": 29000
+    },
+    {
+      "nom": "BIC micro, prestations de services",
+      "ligne": {
+        "categorie": "bic",
+        "regime": "micro_bic",
+        "sous_type": "service",
+        "montant_brut": "100000"
+      },
+      "abattement": 50000,
+      "imposable": 50000
+    },
+    {
+      "nom": "Location meublée non professionnelle au micro",
+      "ligne": {
+        "categorie": "bic",
+        "regime": "micro_bic",
+        "sous_type": "lmnp",
+        "montant_brut": "100000"
+      },
+      "abattement": 50000,
+      "imposable": 50000
+    },
+    {
+      "nom": "Foncier au micro",
+      "ligne": {
+        "categorie": "fonciers",
+        "regime": "micro_foncier",
+        "montant_brut": "12000"
+      },
+      "abattement": 3600,
+      "imposable": 8400
+    },
+    {
+      "nom": "Foncier au réel : aucun abattement forfaitaire",
+      "ligne": {
+        "categorie": "fonciers",
+        "regime": "reel",
+        "montant_brut": "12000"
+      },
+      "abattement": 0,
+      "imposable": 12000
+    },
+    {
+      "nom": "Dividendes au PFU : pas d'abattement de 40 %",
+      "ligne": {
+        "categorie": "rcm_dividendes",
+        "regime": "pfu",
+        "montant_brut": "50000"
+      },
+      "abattement": 0,
+      "imposable": 50000
+    },
+    {
+      "nom": "Dividendes au barème : abattement de 40 %",
+      "ligne": {
+        "categorie": "rcm_dividendes",
+        "regime": "bareme",
+        "montant_brut": "50000"
+      },
+      "abattement": 20000,
+      "imposable": 30000
+    },
+    {
+      "nom": "Frais réels au lieu de l'abattement",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "abattement": "frais_reels",
+        "frais_reels": "9 500",
+        "montant_net": "60000"
+      },
+      "abattement": 9500,
+      "imposable": 50500
+    },
+    {
+      "nom": "Frais réels supérieurs au revenu : pas de revenu négatif",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "abattement": "frais_reels",
+        "frais_reels": "5000",
+        "montant_net": "1000"
+      },
+      "abattement": 1000,
+      "imposable": 0
+    },
+    {
+      "nom": "Frais réels négatifs saisis sur un foncier, aucun frais (imposable 10 000, pas 15 000)",
+      "ligne": {
+        "categorie": "fonciers",
+        "abattement": "frais_reels",
+        "frais_reels": "-5000",
+        "montant_net": "10000"
+      },
+      "abattement": 0,
+      "imposable": 10000
+    },
+    {
+      "nom": "Frais réels négatifs saisis sur un salaire, aucun frais",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "abattement": "frais_reels",
+        "frais_reels": "-9 500",
+        "montant_net": "60000"
+      },
+      "abattement": 0,
+      "imposable": 60000
+    },
+    {
+      "nom": "Rémunération de gérance article 62 : même abattement qu'un salaire",
+      "ligne": {
+        "categorie": "remuneration_gerance",
+        "montant_brut": "80000"
+      },
+      "abattement": 8000,
+      "imposable": 72000
+    },
+    {
+      "nom": "Pension de retraite : abattement de 10 %, plafond du foyer",
+      "ligne": {
+        "categorie": "pensions_retraites",
+        "montant_net": "60000"
+      },
+      "abattement": 4439,
+      "imposable": 55561
+    },
+    {
+      "nom": "Pension alimentaire reçue : abattement des pensions",
+      "ligne": {
+        "categorie": "pension_alimentaire",
+        "montant_brut": "10000"
+      },
+      "abattement": 1000,
+      "imposable": 9000
+    },
+    {
+      "nom": "Plus-value : rien à abattre",
+      "ligne": {
+        "categorie": "plus_values",
+        "montant_brut": "200000"
+      },
+      "abattement": 0,
+      "imposable": 200000
+    },
+    {
+      "nom": "Salaire brut et net déclarés : le 10 % porte sur le net, pas sur le brut",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "montant_brut": "65 000",
+        "montant_net": "50 700"
+      },
+      "abattement": 5070,
+      "imposable": 45630
+    },
+    {
+      "nom": "Salaire au seul brut : le 10 % porte sur le net estimé après cotisations",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "montant_brut": "60000"
+      },
+      "abattement": 4680,
+      "imposable": 42120
+    },
+    {
+      "nom": "Revenu repris de l'état civil (180 000 brut) : jamais plus imposable que perçu",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "montant_brut": "180000"
+      },
+      "abattement": 14040,
+      "imposable": 126360
+    },
+    {
+      "nom": "BNC à la déclaration contrôlée, bénéfice déclaré : imposé sur le bénéfice",
+      "ligne": {
+        "categorie": "bnc",
+        "regime": "declaration_controlee",
+        "montant_brut": "180 000",
+        "montant_net": "125 000"
+      },
+      "abattement": 0,
+      "imposable": 125000
+    },
+    {
+      "nom": "BNC au micro, net déclaré : l'abattement porte sur les recettes",
+      "ligne": {
+        "categorie": "bnc",
+        "regime": "micro_bnc",
+        "montant_brut": "100000",
+        "montant_net": "70000"
+      },
+      "abattement": 34000,
+      "imposable": 66000
+    },
+    {
+      "nom": "Location de meubles au micro, net déclaré : jamais le net pour base, micro-BIC de services 50 % (CGI art. 50-0)",
+      "ligne": {
+        "categorie": "location_meubles",
+        "regime": "micro_bic",
+        "montant_brut": "10000",
+        "montant_net": "8000"
+      },
+      "abattement": 5000,
+      "imposable": 5000
+    },
+    {
+      "nom": "Droits d'auteur au micro-BNC : 34 % des recettes (CGI art. 92 et 102 ter)",
+      "ligne": {
+        "categorie": "droits_auteur",
+        "regime": "micro_bnc",
+        "montant_brut": "30000"
+      },
+      "abattement": 10200,
+      "imposable": 19800
+    },
+    {
+      "nom": "Droits d'auteur au forfait, régime micro-BNC coché : le forfait des salaires sur le net l'emporte",
+      "ligne": {
+        "categorie": "droits_auteur",
+        "regime": "micro_bnc",
+        "abattement": "forfaitaire",
+        "montant_brut": "30000",
+        "montant_net": "20000"
+      },
+      "abattement": 2000,
+      "imposable": 18000
+    },
+    {
+      "nom": "Un net stocké en NOMBRE (import, script) se lit comme saisi : 50 000, abattement de 10 %",
+      "ligne": {
+        "categorie": "traitements_salaires",
+        "montant_net": 50000
+      },
+      "abattement": 5000,
+      "imposable": 45000
+    }
+  ],
+  "precaution": [
+    {
+      "nom": "Sous la cible : insuffisante",
+      "affectee": 9999,
+      "cible": 10000,
+      "statut": "insuffisante"
+    },
+    {
+      "nom": "Exactement la cible : conforme, la borne est inclusive",
+      "affectee": 10000,
+      "cible": 10000,
+      "statut": "conforme"
+    },
+    {
+      "nom": "Juste au-dessus de la cible : conforme",
+      "affectee": 10001,
+      "cible": 10000,
+      "statut": "conforme"
+    },
+    {
+      "nom": "À 150 % de la cible : encore conforme",
+      "affectee": 15000,
+      "cible": 10000,
+      "statut": "conforme"
+    },
+    {
+      "nom": "Au-delà de 150 % : du cash qui dort, excédentaire",
+      "affectee": 15001,
+      "cible": 10000,
+      "statut": "excedentaire"
+    },
+    {
+      "nom": "Rien affecté, cible connue : insuffisante",
+      "affectee": 0,
+      "cible": 6000,
+      "statut": "insuffisante"
+    },
+    {
+      "nom": "Aucune cible : on ne prononce pas",
+      "affectee": 50000,
+      "cible": 0,
+      "statut": "non_renseignee"
+    }
+  ],
+  "credits": {
+    "_lisez_moi": "Formules standard, vérifiables à la main. Annuité constante M = K x i / (1 - (1+i)^-n) ; capital restant dû CRD(p) = K x ((1+i)^n - (1+i)^p) / ((1+i)^n - 1) ; i = taux annuel / nombre d'échéances par an.",
+    "mensualites": [
+      {
+        "nom": "200 000 € à 3,00 % sur 240 mois",
+        "capital": 200000,
+        "taux_annuel_pct": 3.0,
+        "echeances": 240,
+        "mensualite": 1109.2
+      },
+      {
+        "nom": "100 000 € à 1,20 % sur 180 mois",
+        "capital": 100000,
+        "taux_annuel_pct": 1.2,
+        "echeances": 180,
+        "mensualite": 607.33
+      },
+      {
+        "nom": "Taux zéro : le capital se rembourse en parts égales",
+        "capital": 120000,
+        "taux_annuel_pct": 0.0,
+        "echeances": 240,
+        "mensualite": 500.0
+      },
+      {
+        "nom": "Gros emprunt : 1 500 000 € à 3,00 % sur 300 mois",
+        "capital": 1500000,
+        "taux_annuel_pct": 3.0,
+        "echeances": 300,
+        "mensualite": 7113.17
+      }
+    ],
+    "capital_restant_du": [
+      {
+        "nom": "200 000 € à 3,00 % sur 240 mois, après 60 échéances",
+        "capital": 200000,
+        "taux_annuel_pct": 3.0,
+        "echeances": 240,
+        "payees": 60,
+        "crd": 160617.53
+      },
+      {
+        "nom": "Aucune échéance payée : le capital est entier",
+        "capital": 200000,
+        "taux_annuel_pct": 3.0,
+        "echeances": 240,
+        "payees": 0,
+        "crd": 200000.0
+      },
+      {
+        "nom": "Toutes les échéances payées : plus rien",
+        "capital": 200000,
+        "taux_annuel_pct": 3.0,
+        "echeances": 240,
+        "payees": 240,
+        "crd": 0.0
+      },
+      {
+        "nom": "Taux zéro, à mi-parcours : la moitié",
+        "capital": 120000,
+        "taux_annuel_pct": 0.0,
+        "echeances": 240,
+        "payees": 120,
+        "crd": 60000.0
+      }
+    ],
+    "capital_vieilli": {
+      "_lisez_moi": "Le capital restant dû SAISI vieillit depuis sa date. Capital saisi, sa date, le taux et l'échéance connus : l'amortissement se déroule du nombre d'échéances tombées depuis, au jour anniversaire. In fine : rien ne s'amortit. Sans taux : rien ne vieillit. Différé partiel lu pendant son différé : rien ne vieillit (simplification). Date de fin passée : soldé, sans taux aussi (un capital restant dû saisi d'un crédit terminé vaut 0).",
+      "cas": [
+        {
+          "nom": "200 000 lus au 2025-11-01, 3 %, 1 200 par mois : douze échéances au 2026-11-07",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "b1",
+            "capital_restant_du": "200000",
+            "date_valorisation": "2025-11-01",
+            "taux_nominal_pct": "3",
+            "mensualite": "1200"
+          },
+          "au": "2026-11-07",
+          "crd": 191483.53,
+          "recalcule": true,
+          "sous_interets": false
+        },
+        {
+          "nom": "Sans taux, le capital lu ne vieillit pas",
+          "credit": {
+            "id": "c1",
+            "type": "consommation",
+            "capital_restant_du": "200000",
+            "date_valorisation": "2025-11-01",
+            "mensualite": "1200"
+          },
+          "au": "2026-11-07",
+          "crd": 200000.0,
+          "recalcule": false,
+          "sous_interets": false
+        },
+        {
+          "nom": "Un prêt in fine ne s'amortit pas",
+          "credit": {
+            "id": "c1",
+            "type": "in_fine",
+            "bien_id": "b1",
+            "capital_restant_du": "200000",
+            "date_valorisation": "2025-11-01",
+            "taux_nominal_pct": "3",
+            "mensualite": "500",
+            "nature": "in_fine"
+          },
+          "au": "2026-11-07",
+          "crd": 200000.0,
+          "recalcule": false,
+          "sous_interets": false
+        },
+        {
+          "nom": "Lu le jour même : rien à dérouler",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "b1",
+            "capital_restant_du": "200000",
+            "date_valorisation": "2026-11-07",
+            "taux_nominal_pct": "3",
+            "mensualite": "1200"
+          },
+          "au": "2026-11-07",
+          "crd": 200000.0,
+          "recalcule": false,
+          "sous_interets": false
+        },
+        {
+          "nom": "Lu un 31 : l'échéance tombe le dernier jour d'un mois plus court",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "b1",
+            "capital_restant_du": "200000",
+            "date_valorisation": "2025-12-31",
+            "taux_nominal_pct": "3",
+            "mensualite": "1200"
+          },
+          "au": "2026-09-30",
+          "crd": 193636.63,
+          "recalcule": true,
+          "sous_interets": false
+        },
+        {
+          "nom": "Une échéance qui ne couvre pas les intérêts : le capital ne baisse pas, c'est signalé",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "b1",
+            "capital_restant_du": "200000",
+            "date_valorisation": "2025-11-01",
+            "taux_nominal_pct": "3",
+            "mensualite": "400"
+          },
+          "au": "2026-11-07",
+          "crd": 200000.0,
+          "recalcule": true,
+          "sous_interets": true
+        },
+        {
+          "nom": "Un in fine échu est soldé",
+          "credit": {
+            "id": "c1",
+            "type": "in_fine",
+            "nature": "in_fine",
+            "bien_id": "b1",
+            "capital_restant_du": "150000",
+            "date_valorisation": "2024-01-01",
+            "date_fin": "2025-01-01",
+            "taux_nominal_pct": "3",
+            "mensualite": "375"
+          },
+          "au": "2026-11-07",
+          "crd": 0,
+          "recalcule": true,
+          "sous_interets": false
+        },
+        {
+          "nom": "Un amortissable échu, son taux connu, est soldé",
+          "credit": {
+            "id": "c1",
+            "type": "auto",
+            "capital_restant_du": "5000",
+            "date_valorisation": "2024-01-01",
+            "date_fin": "2024-06-01",
+            "taux_nominal_pct": "4",
+            "mensualite": "50"
+          },
+          "au": "2026-11-07",
+          "crd": 0,
+          "recalcule": true,
+          "sous_interets": false
+        },
+        {
+          "nom": "Échu sans taux : soldé (5 000 € avant)",
+          "credit": {
+            "id": "c1",
+            "type": "auto",
+            "capital_restant_du": "5000",
+            "date_valorisation": "2024-01-01",
+            "date_fin": "2024-06-01",
+            "mensualite": "300"
+          },
+          "au": "2026-11-07",
+          "crd": 0,
+          "recalcule": true,
+          "sous_interets": false
+        },
+        {
+          "nom": "Différé partiel lu pendant son différé : il ne vieillit pas",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "b1",
+            "nature": "differe_partiel",
+            "differe_mois": "24",
+            "date_deblocage": "2025-11-01",
+            "capital_restant_du": "200000",
+            "date_valorisation": "2025-11-01",
+            "taux_nominal_pct": "3",
+            "mensualite": "500"
+          },
+          "au": "2026-11-07",
+          "crd": 200000.0,
+          "recalcule": false,
+          "sous_interets": false
+        },
+        {
+          "nom": "Un prêt « Autre » ne se calcule pas : son capital saisi ne vieillit pas, taux et mensualité connus",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "b1",
+            "nature": "autre",
+            "capital_restant_du": "200000",
+            "date_valorisation": "2025-11-01",
+            "taux_nominal_pct": "3",
+            "mensualite": "1200"
+          },
+          "au": "2026-11-07",
+          "crd": 200000.0,
+          "recalcule": false,
+          "sous_interets": false
+        }
+      ]
+    },
+    "credits_termines": {
+      "_lisez_moi": "Un crédit terminé ne pèse plus. Terminé : date de fin saisie passée au jour du calcul ; sans elle, durée restante saisie à zéro ; sans l'une ni l'autre, fin prévisionnelle (déblocage + durée) passée. Une durée restante saisie prime sur déblocage + durée. Une date absente ou illisible ne dit pas qu'il est terminé.",
+      "au": "2026-01-01",
+      "cas": [
+        {
+          "nom": "Date de fin saisie passée",
+          "credit": {
+            "id": "c1",
+            "type": "auto",
+            "mensualite": "500",
+            "date_fin": "2025-06-01"
+          },
+          "termine": true
+        },
+        {
+          "nom": "Date de fin saisie le jour même : encore en cours",
+          "credit": {
+            "id": "c1",
+            "type": "auto",
+            "mensualite": "500",
+            "date_fin": "2026-01-01"
+          },
+          "termine": false
+        },
+        {
+          "nom": "Durée écoulée sans date de fin saisie : la fin prévisionnelle est passée",
+          "credit": {
+            "id": "c1",
+            "type": "auto",
+            "capital_initial": "20000",
+            "taux_nominal_pct": "4",
+            "duree_mois": "48",
+            "date_deblocage": "2020-03-15"
+          },
+          "termine": true
+        },
+        {
+          "nom": "Ni date de fin ni durée : en cours",
+          "credit": {
+            "id": "c1",
+            "type": "consommation",
+            "capital_restant_du": "8000",
+            "mensualite": "250"
+          },
+          "termine": false
+        },
+        {
+          "nom": "Date de fin illisible : en cours",
+          "credit": {
+            "id": "c1",
+            "type": "auto",
+            "mensualite": "500",
+            "date_fin": "06/11/2020"
+          },
+          "termine": false
+        },
+        {
+          "nom": "Durée restante saisie : un prêt allongé n'est pas fini",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "b1",
+            "capital_initial": "100000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "120",
+            "date_deblocage": "2010-01-15",
+            "duree_restante_mois": "60"
+          },
+          "termine": false
+        },
+        {
+          "nom": "Durée restante saisie à zéro : terminé",
+          "credit": {
+            "id": "c1",
+            "type": "auto",
+            "mensualite": "500",
+            "duree_restante_mois": "0"
+          },
+          "termine": true
+        }
+      ]
+    },
+    "a_date": {
+      "_lisez_moi": "Mensualité (échéance de la période en cours) et capital restant dû au jour `au`. Rien de calculé sans les quatre données SAISIES (capital, date de début, durée, taux) ; durée vide ou nulle, taux vide ou négatif, différé qui couvre toute la durée : rien. Un taux 0 saisi est un prêt à taux zéro. Une mensualité saisie reste lue. Différé partiel de D mois : intérêts seuls K x i pendant D, puis K amorti sur n - D. Différé total : aucune échéance pendant D, le capital capitalise K (1+i)^p, puis K (1+i)^D amorti sur n - D. Un crédit qui débute après `au` n'est ni au passif ni dans l'endettement (`en_cours` faux). La date de fin prévisionnelle garde le jour du déblocage. `apres_differe` : pendant un différé, l'échéance d'après ramenée au mois et sa date de début ; `null` hors différé. `manquants` : les données qui manquent au calcul (l'écran ne les signale plus). Un taux, une durée ou un capital stockés en NOMBRE (import, script) se lisent comme saisis, 0 % compris. Un capital restant dû CALCULÉ vaut 0 dès que le crédit est terminé (date de fin saisie passée, durée restante saisie à zéro, fin prévisionnelle passée) ; un capital restant dû SAISI reste la saisie. Rien ne se calcule sans taux, durée, capital emprunté ET date de début saisis ; le taux ne se déduit plus d'une mensualité saisie, et le capital d'une échéance saisie sans taux ne compte plus dû : mensualité et capital restant dû restent vides, saisissables à la main. Le capital restant dû d'un in fine ou d'un relais est son capital emprunté saisi tant que le terme n'est pas passé (terme inconnu : encore dû), une lecture et non un calcul ; sa mensualité reste vide sans taux. Un type de prêt « Autre » ne se calcule pas ; un type vide se calcule comme un amortissable.",
+      "cas": [
+        {
+          "nom": "Capital seul, ni mensualité ni capital restant dû",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true
+        },
+        {
+          "nom": "Durée à 0, rien (jamais la mensualité égale au capital)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3.5",
+            "duree_mois": "0",
+            "date_deblocage": "2025-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "duree_mois"
+          ]
+        },
+        {
+          "nom": "Durée vide, rien",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "",
+            "date_deblocage": "2025-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true
+        },
+        {
+          "nom": "Taux vide n'est pas 0 %, rien",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Taux 0 % saisi, prêt à taux zéro (120 000 sur 240 mois, 22 échéances payées)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "120000",
+            "taux_nominal_pct": "0",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01",
+            "nature": "ptz"
+          },
+          "au": "2026-11-24",
+          "mensualite": 500.0,
+          "crd": 109000.0,
+          "crd_calcule": 109000.0,
+          "en_cours": true
+        },
+        {
+          "nom": "Différé plus long que la durée, rien",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3.5",
+            "duree_mois": "12",
+            "date_deblocage": "2026-06-01",
+            "differe_mois": "24",
+            "nature": "differe_partiel"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true
+        },
+        {
+          "nom": "Une mensualité saisie reste utilisée, sans capital restant dû calculé",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "mensualite": "1100"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1100.0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true
+        },
+        {
+          "nom": "Taux négatif, rien",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "-1",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Différé total de 24 mois, pendant : aucune échéance, intérêts capitalisés (22 mois)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01",
+            "nature": "differe_total",
+            "differe_mois": "24"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 211293.62,
+          "crd_calcule": 211293.62,
+          "en_cours": true,
+          "apres_differe": {
+            "mensualite": 1273.52,
+            "a_partir_du": "2027-01-01"
+          }
+        },
+        {
+          "nom": "Différé total de 24 mois, après : le capital capitalisé s'amortit sur 216 mois",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01",
+            "nature": "differe_total",
+            "differe_mois": "24"
+          },
+          "au": "2027-06-24",
+          "mensualite": 1273.52,
+          "crd": 208619.58,
+          "crd_calcule": 208619.58,
+          "en_cours": true,
+          "apres_differe": null
+        },
+        {
+          "nom": "Différé partiel de 24 mois, pendant : les intérêts seuls, capital entier",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01",
+            "nature": "differe_partiel",
+            "differe_mois": "24"
+          },
+          "au": "2026-11-24",
+          "mensualite": 500.0,
+          "crd": 200000.0,
+          "crd_calcule": 200000.0,
+          "en_cours": true,
+          "apres_differe": {
+            "mensualite": 1199.45,
+            "a_partir_du": "2027-01-01"
+          }
+        },
+        {
+          "nom": "Différé partiel de 24 mois, après : amortissement sur 216 mois",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01",
+            "nature": "differe_partiel",
+            "differe_mois": "24"
+          },
+          "au": "2027-06-24",
+          "mensualite": 1199.45,
+          "crd": 196485.24,
+          "crd_calcule": 196485.24,
+          "en_cours": true,
+          "apres_differe": null
+        },
+        {
+          "nom": "Début futur, hors passif et hors endettement avant cette date",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "240",
+            "date_deblocage": "2027-03-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1109.2,
+          "crd": 0,
+          "crd_calcule": 200000.0,
+          "en_cours": false
+        },
+        {
+          "nom": "La date de fin garde le jour du déblocage",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "240",
+            "date_deblocage": "2020-03-15"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1109.2,
+          "crd": 146123.28,
+          "crd_calcule": 146123.28,
+          "en_cours": true,
+          "date_fin": "2040-03-15"
+        },
+        {
+          "nom": "Début futur, capital restant dû saisi : ni vieilli ni signalé en écart",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "240",
+            "date_deblocage": "2027-03-01",
+            "capital_restant_du": "200000",
+            "date_valorisation": "2026-11-24"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1109.2,
+          "crd": 0,
+          "crd_calcule": 200000.0,
+          "en_cours": false,
+          "recalcule": false,
+          "ecart_signale": false
+        },
+        {
+          "nom": "Différé total : un capital restant dû saisi après le différé vieillit (12 échéances de 1 273,52)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01",
+            "nature": "differe_total",
+            "differe_mois": "24",
+            "capital_restant_du": "211000",
+            "date_valorisation": "2027-02-01"
+          },
+          "au": "2028-02-01",
+          "mensualite": 1273.52,
+          "crd": 201923.62,
+          "crd_calcule": 202550.91,
+          "en_cours": true,
+          "recalcule": true
+        },
+        {
+          "nom": "In fine : les intérêts seuls, le capital entier jusqu'au terme",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "120",
+            "date_deblocage": "2025-01-01",
+            "nature": "in_fine"
+          },
+          "au": "2026-11-24",
+          "mensualite": 500.0,
+          "crd": 200000.0,
+          "crd_calcule": 200000.0,
+          "en_cours": true
+        },
+        {
+          "nom": "Trimestriel en différé partiel : l'échéance du trimestre, intérêts seuls",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01",
+            "nature": "differe_partiel",
+            "differe_mois": "24",
+            "periodicite": "trimestrielle"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1500.0,
+          "crd": 200000.0,
+          "crd_calcule": 200000.0,
+          "en_cours": true
+        },
+        {
+          "nom": "Taux illisible (« Euribor+1 »), rien (pas un prêt à taux zéro)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "Euribor+1",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Mensualité SAISIE avec capital, début et durée, sans taux : le taux ne se déduit plus, aucun capital restant dû (186 239,96 € avant)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "mensualite": "1109.20",
+            "duree_mois": "240",
+            "date_deblocage": "2025-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1109.2,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Mensualité saisie sans date de début : aucun capital restant dû",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "mensualite": "1109.20",
+            "duree_mois": "240"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1109.2,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true
+        },
+        {
+          "nom": "In fine de 200 000 € avec mensualité saisie, sans taux : la mensualité lue, le capital emprunté dû jusqu'au terme (2035-01-01)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "in_fine",
+            "capital_initial": "200000",
+            "mensualite": "500",
+            "duree_mois": "120",
+            "date_deblocage": "2025-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 500.0,
+          "crd": 200000.0,
+          "crd_calcule": 200000.0,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Trimestriel, 10 mois de différé partiel = 3 échéances : l'échéance d'après commence au 9e mois",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "differe_partiel",
+            "periodicite": "trimestrielle",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "240",
+            "differe_mois": "10",
+            "date_deblocage": "2026-06-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1500.0,
+          "crd": 200000.0,
+          "crd_calcule": 200000.0,
+          "en_cours": true,
+          "apres_differe": {
+            "mensualite": 1142.89,
+            "a_partir_du": "2027-03-01"
+          }
+        },
+        {
+          "nom": "In fine de 300 000 € sur 180 mois, débloqué le 2020-01-01, taux vide : aucune mensualité calculée, le capital emprunté dû jusqu'au terme",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "in_fine",
+            "capital_initial": "300000",
+            "duree_mois": "180",
+            "date_deblocage": "2020-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 300000.0,
+          "crd_calcule": 300000.0,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Le même avec 500 € de mensualité saisie : la mensualité lue, le capital emprunté dû",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "in_fine",
+            "capital_initial": "300000",
+            "mensualite": "500",
+            "duree_mois": "180",
+            "date_deblocage": "2020-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 500.0,
+          "crd": 300000.0,
+          "crd_calcule": 300000.0,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Relais de 150 000 € sans taux ni date : terme inconnu, le capital emprunté encore dû, aucune mensualité",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "relais",
+            "capital_initial": "150000"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 150000.0,
+          "crd_calcule": 150000.0,
+          "en_cours": true
+        },
+        {
+          "nom": "In fine sans taux dont le terme est passé (2005 + 180 mois) : terminé, plus rien dû",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "in_fine",
+            "capital_initial": "300000",
+            "duree_mois": "180",
+            "date_deblocage": "2005-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": 0,
+          "en_cours": false
+        },
+        {
+          "nom": "Le même in fine allongé, durée restante saisie 24 mois : pas terminé, le capital emprunté encore dû",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "in_fine",
+            "capital_initial": "150000",
+            "duree_mois": "180",
+            "date_deblocage": "2005-01-01",
+            "duree_restante_mois": "24"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 150000.0,
+          "crd_calcule": 150000.0,
+          "en_cours": true
+        },
+        {
+          "nom": "500 €/mois saisis sur 200 000 € et 240 mois, sans taux : aucun capital restant dû calculé (200 000 € avant), le taux manque",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "mensualite": "500",
+            "duree_mois": "240",
+            "date_deblocage": "2020-03-15"
+          },
+          "au": "2026-11-24",
+          "mensualite": 500.0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Capital restant dû saisi, taux vide : le capital lu, la mensualité ne se calcule pas, le taux manque",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "duree_mois": "240",
+            "date_deblocage": "2020-03-15",
+            "capital_restant_du": "148000",
+            "date_valorisation": "2026-11-24"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 148000.0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Durée vide, mensualité saisie : le capital restant dû ne se calcule pas, la durée manque",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3",
+            "mensualite": "1109.20",
+            "date_deblocage": "2025-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1109.2,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "duree_mois"
+          ]
+        },
+        {
+          "nom": "Taux, durée et capital stockés en nombre, 0 % compris : prêt à taux zéro, 50 000 € sur 240 mois depuis 2020-01-01, 82 échéances payées",
+          "credit": {
+            "id": "c1",
+            "type": "consommation",
+            "titulaire": "foyer",
+            "capital_initial": 50000,
+            "duree_mois": 240,
+            "date_deblocage": "2020-01-01",
+            "taux_nominal_pct": 0
+          },
+          "au": "2026-11-24",
+          "mensualite": 208.33,
+          "crd": 32916.67,
+          "crd_calcule": 32916.67,
+          "en_cours": true,
+          "manquants": []
+        },
+        {
+          "nom": "In fine de 300 000 € sans durée ni taux, date de fin saisie passée (2022-01-01) : terminé, plus rien dû (300 000 € avant)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_locatif",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "in_fine",
+            "capital_initial": "300000",
+            "date_deblocage": "2015-01-01",
+            "date_fin": "2022-01-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": 0,
+          "en_cours": false
+        },
+        {
+          "nom": "Relais de 300 000 € sans durée ni taux, durée restante saisie à « 0 » : terminé, plus rien dû (300 000 € avant)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "relais",
+            "capital_initial": "300000",
+            "date_deblocage": "2024-01-01",
+            "duree_restante_mois": "0"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": 0,
+          "en_cours": false
+        },
+        {
+          "nom": "In fine de 300 000 € à 2 %, durée vide, date de fin passée (2025-06-01) : terminé, plus rien dû (300 000 € avant)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_locatif",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "in_fine",
+            "capital_initial": "300000",
+            "taux_nominal_pct": "2",
+            "date_deblocage": "2020-01-01",
+            "date_fin": "2025-06-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": 0,
+          "en_cours": false
+        },
+        {
+          "nom": "Amortissable de 200 000 € à 3,5 % sur 240 mois depuis 2020-01-01, remboursé par anticipation (fin saisie le 2024-06-01) : plus rien dû (146 674 € avant)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3.5",
+            "duree_mois": "240",
+            "date_deblocage": "2020-01-01",
+            "date_fin": "2024-06-01"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1159.92,
+          "crd": 0,
+          "crd_calcule": 0,
+          "en_cours": false
+        },
+        {
+          "nom": "1 500 € par trimestre saisis sur 200 000 € et 240 mois, sans taux : aucun capital restant dû calculé (200 000 € avant), le taux manque",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "mensualite": "1500",
+            "periodicite": "trimestrielle",
+            "duree_mois": "240",
+            "date_deblocage": "2020-03-15"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1500.0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "6 000 € par an saisis sur 200 000 € et 240 mois, sans taux : aucun capital restant dû calculé (200 000 € avant), le taux manque",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_initial": "200000",
+            "mensualite": "6000",
+            "periodicite": "annuelle",
+            "duree_mois": "240",
+            "date_deblocage": "2020-03-15"
+          },
+          "au": "2026-11-24",
+          "mensualite": 6000.0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Différé partiel de 24 mois, 1 200 €/mois saisis sur 200 000 € et 240 mois, sans taux : aucun capital restant dû calculé (200 000 € avant), le taux manque",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "differe_partiel",
+            "differe_mois": "24",
+            "capital_initial": "200000",
+            "mensualite": "1200",
+            "duree_mois": "240",
+            "date_deblocage": "2020-03-15"
+          },
+          "au": "2026-11-24",
+          "mensualite": 1200.0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "manquants": [
+            "taux_nominal_pct"
+          ]
+        },
+        {
+          "nom": "Amortissable remboursé par anticipation (fin saisie le 2024-06-01), capital restant dû SAISI de 120 000 € sans date ni taux : soldé, plus rien dû (120 000 € avant)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_locatif",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "capital_restant_du": "120000",
+            "date_fin": "2024-06-01"
+          },
+          "au": "2026-11-25",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": false,
+          "recalcule": true
+        },
+        {
+          "nom": "Capital restant dû SAISI de 50 000 €, durée restante saisie à « 0 » : soldé, plus rien dû (50 000 € avant)",
+          "credit": {
+            "id": "c1",
+            "type": "consommation",
+            "titulaire": "personne1",
+            "capital_restant_du": "50000",
+            "date_valorisation": "2026-01-01",
+            "duree_restante_mois": "0"
+          },
+          "au": "2026-11-25",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": false,
+          "recalcule": true
+        },
+        {
+          "nom": "À la main : 200 000 € à 3,5 % sur 240 mois depuis le 2024-11-25, 24 échéances payées : 1 159,92 €/mois (K i / (1 - (1+i)^-240), i = 3,5 %/12), 185 687,70 € dus",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "amortissable",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3.5",
+            "duree_mois": "240",
+            "date_deblocage": "2024-11-25"
+          },
+          "au": "2026-11-25",
+          "mensualite": 1159.92,
+          "crd": 185687.7,
+          "crd_calcule": 185687.7,
+          "en_cours": true,
+          "manquants": [],
+          "date_fin": "2044-11-25"
+        },
+        {
+          "nom": "À la main : PTZ de 60 000 € sur 240 mois depuis le 2023-09-01, taux 0 % : 250 €/mois (60 000 / 240), 38 échéances payées : 50 500 € dus (60 000 x 202 / 240)",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "ptz",
+            "capital_initial": "60000",
+            "taux_nominal_pct": "0",
+            "duree_mois": "240",
+            "date_deblocage": "2023-09-01"
+          },
+          "au": "2026-11-25",
+          "mensualite": 250.0,
+          "crd": 50500.0,
+          "crd_calcule": 50500.0,
+          "en_cours": true,
+          "manquants": [],
+          "date_fin": "2043-09-01"
+        },
+        {
+          "nom": "À la main : in fine de 100 000 € à 3 % sur 120 mois depuis le 2025-01-01 : intérêts seuls 250 €/mois (100 000 x 3 %/12), le capital entier dû jusqu'au terme",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "in_fine",
+            "capital_initial": "100000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "120",
+            "date_deblocage": "2025-01-01"
+          },
+          "au": "2026-11-25",
+          "mensualite": 250.0,
+          "crd": 100000.0,
+          "crd_calcule": 100000.0,
+          "en_cours": true,
+          "manquants": [],
+          "date_fin": "2035-01-01"
+        },
+        {
+          "nom": "Le même in fine au terme passé (2035-01-02) : plus rien dû",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "in_fine",
+            "capital_initial": "100000",
+            "taux_nominal_pct": "3",
+            "duree_mois": "120",
+            "date_deblocage": "2025-01-01"
+          },
+          "au": "2035-01-02",
+          "mensualite": 250.0,
+          "crd": 0,
+          "crd_calcule": 0,
+          "en_cours": false
+        },
+        {
+          "nom": "Type de prêt « Autre », les quatre données saisies : rien ne se calcule",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "autre",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3.5",
+            "duree_mois": "240",
+            "date_deblocage": "2024-11-25"
+          },
+          "au": "2026-11-25",
+          "mensualite": 0,
+          "crd": 0,
+          "crd_calcule": null,
+          "en_cours": true
+        },
+        {
+          "nom": "Type de prêt vide, les quatre données saisies : calculé comme un amortissable",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "nature": "",
+            "capital_initial": "200000",
+            "taux_nominal_pct": "3.5",
+            "duree_mois": "240",
+            "date_deblocage": "2024-11-25"
+          },
+          "au": "2026-11-25",
+          "mensualite": 1159.92,
+          "crd": 185687.7,
+          "crd_calcule": 185687.7,
+          "en_cours": true
+        },
+        {
+          "nom": "Vieux crédit, seuls la mensualité et le capital restant dû saisis : lus tels quels, rien de calculé",
+          "credit": {
+            "id": "c1",
+            "type": "immo_rp",
+            "bien_id": "bien:0",
+            "titulaire": "foyer",
+            "mensualite": "965",
+            "capital_restant_du": "139874",
+            "date_valorisation": "2026-11-25"
+          },
+          "au": "2026-11-25",
+          "mensualite": 965.0,
+          "crd": 139874.0,
+          "crd_calcule": null,
+          "en_cours": true,
+          "recalcule": false
+        }
+      ]
+    }
+  },
+  "retraite": {
+    "_lisez_moi": "Formules standard. Capital pour une rente : C = R x (1 - (1+r)^-n) / r. Effort mensuel pour un capital : V = C x i / ((1+i)^m - 1), i taux mensuel, m nombre de mois.",
+    "capital_pour_une_rente": [
+      {
+        "nom": "20 000 €/an pendant 25 ans à 2,0 %",
+        "rente": 20000,
+        "annees": 25,
+        "rendement_pct": 2.0,
+        "capital": 390469.13
+      },
+      {
+        "nom": "12 000 €/an pendant 20 ans à 3,0 %",
+        "rente": 12000,
+        "annees": 20,
+        "rendement_pct": 3.0,
+        "capital": 178529.7
+      },
+      {
+        "nom": "Rendement nul : la simple multiplication",
+        "rente": 20000,
+        "annees": 25,
+        "rendement_pct": 0.0,
+        "capital": 500000.0
+      }
+    ],
+    "effort_mensuel": [
+      {
+        "nom": "390 000 € en 20 ans à 3,0 %",
+        "capital": 390000,
+        "annees": 20,
+        "rendement_pct": 3.0,
+        "effort": 1187.93
+      },
+      {
+        "nom": "100 000 € en 10 ans à 2,0 %",
+        "capital": 100000,
+        "annees": 10,
+        "rendement_pct": 2.0,
+        "effort": 753.47
+      },
+      {
+        "nom": "Rendement nul : le capital divisé par les mois",
+        "capital": 120000,
+        "annees": 10,
+        "rendement_pct": 0.0,
+        "effort": 1000.0
+      }
+    ]
+  },
+  "revenus_du_foyer": {
+    "_lisez_moi": "Abattements de 10 % lus sur le FOYER, pas ligne à ligne. Salaires : plancher et plafond par titulaire. Pensions (et pensions alimentaires reçues) : plancher par pensionné, plafond par foyer (art. 158, 5-a), réparti au prorata entre les lignes. `abattements` : l'abattement de chaque ligne, dans l'ordre. `situation` (facultative) : la situation matrimoniale du foyer. Le plafond des salaires rattachés au « foyer » n'est doublé (deux déclarants) que pour un couple soumis à imposition commune (Marié(e), Pacsé(e), Remarié(e), Union civile) ; une personne seule, ou une situation non saisie, garde un seul plafond.",
+    "cas": [
+      {
+        "nom": "Deux pensions d'un même retraité, 30 000 et 25 000 : un seul plafond",
+        "lignes": [
+          {
+            "id": "a",
+            "titulaire": "personne1",
+            "categorie": "pensions_retraites",
+            "montant_net": "30000"
+          },
+          {
+            "id": "b",
+            "titulaire": "personne1",
+            "categorie": "pensions_retraites",
+            "montant_net": "25000"
+          }
+        ],
+        "abattements": [
+          2421.27,
+          2017.73
+        ],
+        "total": 4439
+      },
+      {
+        "nom": "Deux pensions de deux conjoints : le plafond reste celui du foyer",
+        "lignes": [
+          {
+            "id": "a",
+            "titulaire": "personne1",
+            "categorie": "pensions_retraites",
+            "montant_net": "30000"
+          },
+          {
+            "id": "b",
+            "titulaire": "personne2",
+            "categorie": "pensions_retraites",
+            "montant_net": "25000"
+          }
+        ],
+        "abattements": [
+          2421.27,
+          2017.73
+        ],
+        "total": 4439
+      },
+      {
+        "nom": "Petites pensions de deux conjoints : un plancher par pensionné",
+        "lignes": [
+          {
+            "id": "a",
+            "titulaire": "personne1",
+            "categorie": "pensions_retraites",
+            "montant_net": "2000"
+          },
+          {
+            "id": "b",
+            "titulaire": "personne2",
+            "categorie": "pensions_retraites",
+            "montant_net": "3000"
+          }
+        ],
+        "abattements": [
+          454,
+          454
+        ],
+        "total": 908
+      },
+      {
+        "nom": "Deux salaires d'une même personne, 150 000 et 100 000 : un seul plafond",
+        "lignes": [
+          {
+            "id": "a",
+            "titulaire": "personne1",
+            "categorie": "traitements_salaires",
+            "montant_net": "150000"
+          },
+          {
+            "id": "b",
+            "titulaire": "personne1",
+            "categorie": "traitements_salaires",
+            "montant_net": "100000"
+          }
+        ],
+        "abattements": [
+          8733,
+          5822
+        ],
+        "total": 14555
+      },
+      {
+        "nom": "Deux salaires de deux conjoints : un plafond chacun",
+        "lignes": [
+          {
+            "id": "a",
+            "titulaire": "personne1",
+            "categorie": "traitements_salaires",
+            "montant_net": "150000"
+          },
+          {
+            "id": "b",
+            "titulaire": "personne2",
+            "categorie": "traitements_salaires",
+            "montant_net": "100000"
+          }
+        ],
+        "abattements": [
+          14555,
+          10000
+        ],
+        "total": 24555
+      },
+      {
+        "nom": "Deux salaires rattachés au foyer d'un couple marié (fiche d'avant), 2 x 160 000 : deux plafonds",
+        "lignes": [
+          {
+            "id": "a",
+            "titulaire": "foyer",
+            "categorie": "traitements_salaires",
+            "montant_net": "160000"
+          },
+          {
+            "id": "b",
+            "titulaire": "foyer",
+            "categorie": "traitements_salaires",
+            "montant_net": "160000"
+          }
+        ],
+        "abattements": [
+          14555,
+          14555
+        ],
+        "total": 29110,
+        "situation": "Marié(e)"
+      },
+      {
+        "nom": "Célibataire, 200 000 € nets rattachés au « foyer » : un seul plafond (14 555 €), imposable 185 445 €",
+        "situation": "Célibataire",
+        "lignes": [
+          {
+            "id": "a",
+            "titulaire": "foyer",
+            "categorie": "traitements_salaires",
+            "montant_net": "200000"
+          }
+        ],
+        "abattements": [
+          14555
+        ],
+        "total": 14555
+      },
+      {
+        "nom": "Situation non saisie, 2 x 160 000 € au « foyer » : un seul plafond",
+        "lignes": [
+          {
+            "id": "a",
+            "titulaire": "foyer",
+            "categorie": "traitements_salaires",
+            "montant_net": "160000"
+          },
+          {
+            "id": "b",
+            "titulaire": "foyer",
+            "categorie": "traitements_salaires",
+            "montant_net": "160000"
+          }
+        ],
+        "abattements": [
+          7277.5,
+          7277.5
+        ],
+        "total": 14555
+      }
+    ]
+  },
+  "bilan_ecran_imprime": {
+    "_lisez_moi": "Ce que l'écran affiche et ce que le bilan imprimé signe, sur la même fiche : lignes dérivées des biens, total des charges, patrimoine. Front : `chargesCourantesAnnuelles`, `chargeEmpruntAnnuelle` (lib/bilan-precaution), `patrimoineFinancier` (lib/bilan-patrimoine), `passifDuBilan` (lib/bilan-credits), `synthese(lignesDuBilan(...))` (lib/bilan-revenus). Back : `bilan_precaution.charges_courantes_annuelles`, `charge_emprunt_annuelle`, `patrimoine_financier`, `donnees_bilan._passif`, `bilan_revenus.synthese`. Charges courantes : hors crédit, et sans les charges des biens au réel. Un loyer remonté d'un bien compte à son BRUT, au micro comme au réel (net d'une ligne dérivée = loyers) ; l'abattement du micro et les frais réels ne jouent que sur l'imposable (`imposable_foyer`, facultatif : `foyer.imposable` des deux côtés). `net_par_titulaire` (facultatif) : le net de `parTitulaire` / `par_titulaire`. `net_recurrent` : hors revenus exceptionnels. `charges_du_foyer`, les trois lignes de « Charges annuelles du foyer » (front `chargesDuFoyer`, back `bilan_precaution.charges_du_foyer` avec la charge d'emprunt du bilan imprimé) ; `charge_emprunt` est aussi celle que le bilan imprimé lit (douze fois le total « Par mois » du tableau des crédits). `charges_du_foyer` = récurrentes (taxes foncières comprises, le total de la carte), `emprunts` (mensualités x 12, la `charge_emprunt` du bilan imprimé), fiscalité ; plus de ligne « immobilières ».",
+    "cas": [
+      {
+        "nom": "Un bien au réel, ses charges ne s'ajoutent pas aux charges courantes ; son loyer compte brut, 14 000, imposable 9 000",
+        "au": "2026-11-24",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "Studio",
+              "valeur": "200000",
+              "loyerAnnuel": "14000",
+              "regimeLocatif": "fonciers",
+              "regimeFiscalLoyers": "reel",
+              "chargesDeductibles": "5000",
+              "attribution": "personne1"
+            }
+          ],
+          "salariesDomicile": "3000",
+          "impotRevenu": "6500",
+          "taxeFonciere": "1200"
+        },
+        "charges_courantes": 10700,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 14000,
+        "net_foyer": 14000,
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer",
+            "net": 14000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 4200,
+          "emprunts": 0,
+          "fiscales": 6500,
+          "total": 10700
+        },
+        "imposable_foyer": 9000
+      },
+      {
+        "nom": "Charges : loyer de la résidence principale, ligne « Autre », IFI coché, CEHR décochée, pension versée, crédit au bloc",
+        "au": "2026-11-24",
+        "fiche": {
+          "residencePrincipaleLocataire": true,
+          "loyerRP": "1000",
+          "autresChargesLignes": [
+            {
+              "id": "a1",
+              "libelle": "Garde",
+              "montant": "500"
+            }
+          ],
+          "ifi": true,
+          "ifiMontant": "2000",
+          "cehr": false,
+          "cehrMontant": "999",
+          "pensionsAlimentairesPersonne1": "1200",
+          "credits": [
+            {
+              "id": "c1",
+              "type": "auto",
+              "titulaire": "foyer",
+              "mensualite": "800",
+              "assurance": {
+                "prime_mensuelle": "20"
+              }
+            }
+          ]
+        },
+        "charges_courantes": 15700,
+        "charge_emprunt": 9840,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 0,
+        "net_foyer": 0,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 13700,
+          "emprunts": 9840,
+          "fiscales": 2000,
+          "total": 25540
+        }
+      },
+      {
+        "nom": "Autres charges à trois montants (Monsieur seul, Madame seule, les trois, vide, ancienne ligne lue commune)",
+        "au": "2026-11-26",
+        "fiche": {
+          "autresChargesLignes": [
+            {
+              "id": "a",
+              "libelle": "Garde",
+              "montant": "",
+              "montantPersonne1": "1 200"
+            },
+            {
+              "id": "b",
+              "libelle": "Cantine",
+              "montant": "",
+              "montantPersonne2": "600"
+            },
+            {
+              "id": "c",
+              "libelle": "Sport",
+              "montant": "300",
+              "montantPersonne1": "100",
+              "montantPersonne2": "200"
+            },
+            {
+              "id": "d",
+              "libelle": "",
+              "montant": "",
+              "montantPersonne1": "",
+              "montantPersonne2": ""
+            },
+            {
+              "id": "e",
+              "libelle": "Ancienne",
+              "montant": "500"
+            }
+          ],
+          "pensionsAlimentairesPersonne2": "1000"
+        },
+        "charges_courantes": 3900,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 0,
+        "net_foyer": 0,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 3900,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 3900
+        }
+      },
+      {
+        "nom": "Patrimoine financier (disponibilités, supports, retraite et, placements alternatifs) et passif (bloc crédits, case d'un bien orphelin)",
+        "au": "2026-11-24",
+        "fiche": {
+          "liquidites": "2000",
+          "placementsFinanciers": [
+            {
+              "type": "Livret A",
+              "bloc": "disponibilites",
+              "encours": "10000"
+            },
+            {
+              "type": "Assurance-vie",
+              "bloc": "investie",
+              "encours": "50000"
+            },
+            {
+              "type": "PER individuel",
+              "bloc": "retraite",
+              "encours": "20000"
+            },
+            {
+              "type": "Or",
+              "bloc": "alternatifs",
+              "encours": "5000"
+            }
+          ],
+          "biensImmobiliers": [
+            {
+              "type": "Résidence principale",
+              "description": "Maison",
+              "valeur": "300000",
+              "creditRestant": "150000"
+            },
+            {
+              "type": "Investissement locatif",
+              "description": "T2",
+              "valeur": "180000",
+              "creditRestant": "80000"
+            }
+          ],
+          "credits": [
+            {
+              "id": "c1",
+              "type": "immo_locatif",
+              "titulaire": "foyer",
+              "bien_id": "bien:1",
+              "capital_restant_du": "70000",
+              "date_valorisation": "2026-11-24",
+              "mensualite": "600"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 7200,
+        "patrimoine_financier": 87000,
+        "passif": 220000,
+        "net_recurrent": 0,
+        "net_foyer": 0,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 7200,
+          "fiscales": 0,
+          "total": 7200
+        }
+      },
+      {
+        "nom": "Les revenus nets du foyer (support R1, bilan imprimé) sont hors exceptionnels",
+        "au": "2026-11-24",
+        "fiche": {
+          "revenus": [
+            {
+              "id": "r1",
+              "titulaire": "personne1",
+              "categorie": "traitements_salaires",
+              "montant_net": "50000"
+            },
+            {
+              "id": "r2",
+              "titulaire": "personne1",
+              "categorie": "exceptionnels",
+              "montant_net": "3000"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 50000,
+        "net_foyer": 53000,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Un net estimé depuis un brut seul (fiche d'avant) ne compte nulle part, seuls les nets saisis (30 000 ; 86 800 avant)",
+        "au": "2026-11-25",
+        "fiche": {
+          "situationMatrimoniale": "Marié(e)",
+          "revenus": [
+            {
+              "id": "r1",
+              "titulaire": "personne1",
+              "categorie": "traitements_salaires",
+              "montant_brut": "60000"
+            },
+            {
+              "id": "r2",
+              "titulaire": "personne2",
+              "categorie": "traitements_salaires",
+              "montant_net": "30000"
+            },
+            {
+              "id": "r3",
+              "titulaire": "foyer",
+              "categorie": "fonciers",
+              "montant_brut": "10000"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 30000,
+        "net_foyer": 30000,
+        "brut_locatif": 0,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Aperçu : prêt de 200 000 € à 1,5 % sur 240 mois depuis le 2020-03-01, mensualité calculée des quatre saisies, impôt 6 000 € : mêmes charges annuelles à l'écran et à l'imprimé",
+        "au": "2026-11-24",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Résidence principale",
+              "description": "Maison",
+              "valeur": "400000"
+            }
+          ],
+          "credits": [
+            {
+              "id": "c1",
+              "type": "immo_rp",
+              "titulaire": "foyer",
+              "bien_id": "bien:0",
+              "capital_initial": "200000",
+              "taux_nominal_pct": "1.5",
+              "duree_mois": "240",
+              "date_deblocage": "2020-03-01"
+            }
+          ],
+          "impotRevenu": "6000"
+        },
+        "charges_courantes": 6000,
+        "charge_emprunt": 11581.09,
+        "patrimoine_financier": 0,
+        "passif": 139874.07,
+        "net_recurrent": 0,
+        "net_foyer": 0,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 11581.09,
+          "fiscales": 6000,
+          "total": 17581.09
+        }
+      },
+      {
+        "nom": "Un crédit incomplet dont seule la prime d'assurance est saisie (20 €/mois) : 240 € de charge d'emprunt à l'écran et à l'imprimé",
+        "au": "2026-11-24",
+        "fiche": {
+          "credits": [
+            {
+              "id": "c1",
+              "type": "consommation",
+              "titulaire": "foyer",
+              "capital_initial": "10000",
+              "assurance": {
+                "prime_mensuelle": "20"
+              }
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 240,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 0,
+        "net_foyer": 0,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 240,
+          "fiscales": 0,
+          "total": 240
+        }
+      },
+      {
+        "nom": "Les dons d'avant ne sont pas une charge du foyer (ils relèvent de Fiscalité)",
+        "au": "2026-11-24",
+        "fiche": {
+          "donsAssociations": "1000",
+          "salariesDomicile": "3000",
+          "impotRevenu": "6500"
+        },
+        "charges_courantes": 9500,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 0,
+        "net_foyer": 0,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 3000,
+          "emprunts": 0,
+          "fiscales": 6500,
+          "total": 9500
+        }
+      },
+      {
+        "nom": "Un encours négatif hors disponibilités (assurance-vie -5 000, or -1) ne se retranche pas ; le découvert du compte courant (-2 000), si : 50 000 + 15 000 - 2 000 = 63 000",
+        "au": "2026-11-26",
+        "fiche": {
+          "placementsFinanciers": [
+            {
+              "type": "Assurance-vie",
+              "bloc": "investie",
+              "encours": "50000"
+            },
+            {
+              "type": "Assurance-vie",
+              "bloc": "investie",
+              "encours": "-5000"
+            },
+            {
+              "type": "Compte courant",
+              "encours": "-2000"
+            },
+            {
+              "type": "Or",
+              "bloc": "alternatifs",
+              "encours": "-1"
+            },
+            {
+              "type": "Crypto",
+              "bloc": "alternatifs",
+              "encours": "15000"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 63000,
+        "passif": 0,
+        "net_recurrent": 0,
+        "net_foyer": 0,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Un compte courant à découvert (-2 000 €) se déduit du patrimoine financier ; l'in fine sans taux doit son capital emprunté, 100 000 € au passif ; aucune mensualité calculée",
+        "au": "2026-11-24",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Résidence principale",
+              "description": "Maison",
+              "valeur": "300000",
+              "attribution": "Commun"
+            }
+          ],
+          "placementsFinanciers": [
+            {
+              "type": "Compte courant",
+              "encours": "-2000"
+            },
+            {
+              "type": "Assurance-vie",
+              "encours": "50000"
+            }
+          ],
+          "credits": [
+            {
+              "id": "c1",
+              "type": "immo_rp",
+              "bien_id": "bien:0",
+              "titulaire": "foyer",
+              "nature": "in_fine",
+              "capital_initial": "100000",
+              "duree_mois": "180",
+              "date_deblocage": "2022-01-01"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 48000,
+        "passif": 100000,
+        "net_recurrent": 0,
+        "net_foyer": 0,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Un crédit terminé (fin saisie le 2024-06-01) dont le capital restant dû est SAISI (80 000 €) sort du passif, la case du bien qu'il finance aussi (80 000 € avant)",
+        "au": "2026-11-25",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2",
+              "valeur": "180000",
+              "creditRestant": "80000"
+            }
+          ],
+          "credits": [
+            {
+              "id": "c1",
+              "type": "immo_locatif",
+              "titulaire": "foyer",
+              "bien_id": "bien:0",
+              "capital_restant_du": "80000",
+              "date_valorisation": "2023-01-01",
+              "date_fin": "2024-06-01"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 0,
+        "net_foyer": 0,
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Le foyer de démo refait à la main, taxe foncière dans les récurrentes, emprunts = mensualités x 12 ; le loyer au réel compte brut (12 000)",
+        "au": "2026-11-25",
+        "fiche": {
+          "revenus": [
+            {
+              "id": "r1",
+              "titulaire": "personne1",
+              "categorie": "traitements_salaires",
+              "montant_net": "52000"
+            },
+            {
+              "id": "r2",
+              "titulaire": "personne2",
+              "categorie": "traitements_salaires",
+              "montant_net": "26800"
+            }
+          ],
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "180000",
+              "loyerAnnuel": "12000",
+              "regimeFiscalLoyers": "reel",
+              "chargesDeductibles": "4000",
+              "attribution": "Commun"
+            }
+          ],
+          "taxeFonciere": "1000",
+          "pensionsAlimentairesPersonne2": "2400",
+          "salariesDomicile": "6000",
+          "prevoyanceChargesPersonne1": "1200",
+          "credits": [
+            {
+              "id": "c1",
+              "type": "immo_locatif",
+              "libelle": "Prêt T2 Tours",
+              "titulaire": "personne1",
+              "mensualite": "2600",
+              "capital_restant_du": "150000"
+            }
+          ],
+          "impotRevenu": "5657"
+        },
+        "charges_courantes": 16257,
+        "charge_emprunt": 31200,
+        "patrimoine_financier": 0,
+        "passif": 150000,
+        "net_recurrent": 90800,
+        "net_foyer": 90800,
+        "brut_locatif": 12000,
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer",
+            "net": 12000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 10600,
+          "emprunts": 31200,
+          "fiscales": 5657,
+          "total": 47457
+        }
+      },
+      {
+        "nom": "Micro-foncier 10 000 € : revenus 10 000, imposable 7 000",
+        "au": "2026-11-26",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "150000",
+              "loyerAnnuel": "10000",
+              "attribution": "personne1",
+              "regimeFiscalLoyers": "micro"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 10000,
+        "net_foyer": 10000,
+        "imposable_foyer": 7000,
+        "net_par_titulaire": {
+          "personne1": 10000,
+          "personne2": 0,
+          "foyer": 0
+        },
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer",
+            "net": 10000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Réel 10 000 €, 5 000 € de frais : revenus 10 000, imposable 5 000",
+        "au": "2026-11-26",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "150000",
+              "loyerAnnuel": "10000",
+              "attribution": "personne1",
+              "regimeFiscalLoyers": "reel",
+              "chargesDeductibles": "5000"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 10000,
+        "net_foyer": 10000,
+        "imposable_foyer": 5000,
+        "net_par_titulaire": {
+          "personne1": 10000,
+          "personne2": 0,
+          "foyer": 0
+        },
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer",
+            "net": 10000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Déficit foncier, 12 000 € de frais pour 10 000 € de loyers : revenus 10 000, imposable 0 (jamais négatif)",
+        "au": "2026-11-26",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "150000",
+              "loyerAnnuel": "10000",
+              "attribution": "personne1",
+              "regimeFiscalLoyers": "reel",
+              "chargesDeductibles": "12000"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 10000,
+        "net_foyer": 10000,
+        "imposable_foyer": 0,
+        "net_par_titulaire": {
+          "personne1": 10000,
+          "personne2": 0,
+          "foyer": 0
+        },
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer",
+            "net": 10000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Micro-foncier choisi à 20 000 € (au-delà du seuil) : le choix prime, imposable 14 000",
+        "au": "2026-11-26",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "150000",
+              "loyerAnnuel": "20000",
+              "attribution": "personne1",
+              "regimeFiscalLoyers": "micro"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 20000,
+        "net_foyer": 20000,
+        "imposable_foyer": 14000,
+        "net_par_titulaire": {
+          "personne1": 20000,
+          "personne2": 0,
+          "foyer": 0
+        },
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer",
+            "net": 20000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Un micro de Madame et un réel en Commun : revenus 20 000, imposable 7 000 + 5 000",
+        "au": "2026-11-26",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "150000",
+              "loyerAnnuel": "10000",
+              "attribution": "personne2",
+              "regimeFiscalLoyers": "micro"
+            },
+            {
+              "type": "Investissement locatif",
+              "description": "Studio",
+              "valeur": "150000",
+              "loyerAnnuel": "10000",
+              "attribution": "Commun",
+              "regimeFiscalLoyers": "reel",
+              "chargesDeductibles": "5000"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 20000,
+        "net_foyer": 20000,
+        "imposable_foyer": 12000,
+        "net_par_titulaire": {
+          "personne1": 0,
+          "personne2": 10000,
+          "foyer": 10000
+        },
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer",
+            "net": 10000
+          },
+          {
+            "source": "bien:1:loyer",
+            "net": 10000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Réel détenu 60 / 40, 10 000 € de loyers, 5 000 € de frais : 6 000 et 4 000, imposable 5 000 (`detenteurs` stockés au serveur, `repartition` ramenée par l'écran)",
+        "au": "2026-11-26",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "150000",
+              "loyerAnnuel": "10000",
+              "attribution": "foyer",
+              "regimeFiscalLoyers": "reel",
+              "chargesDeductibles": "5000",
+              "repartition": [
+                {
+                  "titulaire": "personne1",
+                  "part": 60
+                },
+                {
+                  "titulaire": "personne2",
+                  "part": 40
+                }
+              ],
+              "detenteurs": [
+                {
+                  "ref": "personne1",
+                  "part": "60"
+                },
+                {
+                  "ref": "personne2",
+                  "part": "40"
+                }
+              ]
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 10000,
+        "net_foyer": 10000,
+        "imposable_foyer": 5000,
+        "net_par_titulaire": {
+          "personne1": 6000,
+          "personne2": 4000,
+          "foyer": 0
+        },
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer:personne1",
+            "net": 6000
+          },
+          {
+            "source": "bien:0:loyer:personne2",
+            "net": 4000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "En communauté, parts 50 / 50 saisies, 10 000 € de loyers : tout au foyer (l'écran ne ramène aucune `repartition`)",
+        "au": "2026-11-26",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "150000",
+              "loyerAnnuel": "10000",
+              "attribution": "Commun",
+              "regimeFiscalLoyers": "reel",
+              "chargesDeductibles": "5000",
+              "repartition": [],
+              "detenteurs": [
+                {
+                  "ref": "personne1",
+                  "part": "50"
+                },
+                {
+                  "ref": "personne2",
+                  "part": "50"
+                }
+              ],
+              "modeDetention": "communaute"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 10000,
+        "net_foyer": 10000,
+        "imposable_foyer": 5000,
+        "net_par_titulaire": {
+          "personne1": 0,
+          "personne2": 0,
+          "foyer": 10000
+        },
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer",
+            "net": 10000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Loyer vide : aucune ligne, aucun revenu",
+        "au": "2026-11-26",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "150000",
+              "loyerAnnuel": "",
+              "attribution": "personne1",
+              "regimeFiscalLoyers": "reel",
+              "chargesDeductibles": "5000"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 0,
+        "net_foyer": 0,
+        "imposable_foyer": 0,
+        "net_par_titulaire": {
+          "personne1": 0,
+          "personne2": 0,
+          "foyer": 0
+        },
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Fiche d'avant, une ligne saisie remplace le loyer du bien : seul son net compte (5 000), sans double ajout ; elle suit le réel du bien, imposable 5 000 et non plus 3 500 (micro)",
+        "au": "2026-11-26",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "150000",
+              "loyerAnnuel": "10000",
+              "attribution": "personne1",
+              "regimeFiscalLoyers": "reel",
+              "chargesDeductibles": "5000"
+            }
+          ],
+          "revenus": [
+            {
+              "id": "r1",
+              "titulaire": "personne1",
+              "categorie": "fonciers",
+              "montant_net": "5000",
+              "remplace": "bien:0:loyer"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 5000,
+        "net_foyer": 5000,
+        "imposable_foyer": 5000,
+        "net_par_titulaire": {
+          "personne1": 5000,
+          "personne2": 0,
+          "foyer": 0
+        },
+        "lignes_derivees": [],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Le même bien, plus la ligne posée vide par « Ajouter un détenteur » : elle ne compte pas, 6 000 et 4 000 comme sans elle",
+        "au": "2026-11-26",
+        "fiche": {
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "T2 Tours",
+              "valeur": "150000",
+              "loyerAnnuel": "10000",
+              "attribution": "foyer",
+              "regimeFiscalLoyers": "reel",
+              "chargesDeductibles": "5000",
+              "repartition": [
+                {
+                  "titulaire": "personne1",
+                  "part": 60
+                },
+                {
+                  "titulaire": "personne2",
+                  "part": 40
+                }
+              ],
+              "detenteurs": [
+                {
+                  "ref": "personne1",
+                  "part": "60"
+                },
+                {
+                  "ref": "personne2",
+                  "part": "40"
+                },
+                {
+                  "ref": "",
+                  "nom": "",
+                  "part": ""
+                }
+              ]
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 10000,
+        "net_foyer": 10000,
+        "imposable_foyer": 5000,
+        "net_par_titulaire": {
+          "personne1": 6000,
+          "personne2": 4000,
+          "foyer": 0
+        },
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer:personne1",
+            "net": 6000
+          },
+          {
+            "source": "bien:0:loyer:personne2",
+            "net": 4000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Bien « Via une SCI », SCI choisie (au nom de Maud, `personne2`), 12 000 € de loyers au micro : tout à Maud, pas au commun du bien",
+        "au": "2026-11-26",
+        "fiche": {
+          "societes": [
+            {
+              "id": "s1",
+              "nom": "SCI Masson",
+              "attribution": "personne2"
+            }
+          ],
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "Bureaux SCI",
+              "valeur": "400000",
+              "loyerAnnuel": "12000",
+              "attribution": "Commun",
+              "regimeFiscalLoyers": "micro",
+              "repartition": [],
+              "detenteurs": [],
+              "modeDetention": "sci",
+              "sciDetentrice": "societe:s1"
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 12000,
+        "net_foyer": 12000,
+        "imposable_foyer": 8400,
+        "net_par_titulaire": {
+          "personne1": 0,
+          "personne2": 12000,
+          "foyer": 0
+        },
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer",
+            "net": 12000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      },
+      {
+        "nom": "Bien « Via une SCI », SCI pas encore choisie, 12 000 € de loyers au micro : l'attribution du bien (Commun), jamais « Non attribué »",
+        "au": "2026-11-26",
+        "fiche": {
+          "societes": [
+            {
+              "id": "s1",
+              "nom": "SCI Masson",
+              "attribution": "personne2"
+            }
+          ],
+          "biensImmobiliers": [
+            {
+              "type": "Investissement locatif",
+              "description": "Bureaux SCI",
+              "valeur": "400000",
+              "loyerAnnuel": "12000",
+              "attribution": "Commun",
+              "regimeFiscalLoyers": "micro",
+              "repartition": [],
+              "detenteurs": [],
+              "modeDetention": "sci",
+              "sciDetentrice": ""
+            }
+          ]
+        },
+        "charges_courantes": 0,
+        "charge_emprunt": 0,
+        "patrimoine_financier": 0,
+        "passif": 0,
+        "net_recurrent": 12000,
+        "net_foyer": 12000,
+        "imposable_foyer": 8400,
+        "net_par_titulaire": {
+          "personne1": 0,
+          "personne2": 0,
+          "foyer": 12000
+        },
+        "lignes_derivees": [
+          {
+            "source": "bien:0:loyer",
+            "net": 12000
+          }
+        ],
+        "charges_du_foyer": {
+          "recurrentes": 0,
+          "emprunts": 0,
+          "fiscales": 0,
+          "total": 0
+        }
+      }
+    ]
+  },
+  "parts_fiscales": {
+    "_lisez_moi": "Le nombre de parts que l'écran montre (« Nombre de parts (calculé) » et le champ « Nombre de parts » de Fiscalité) et que le bilan imprimé recalcule (le `nbParts` stocké, qui pouvait être périmé, ne s'imprime plus). Front : `partsRetenuesDeLaFiche` (lib/parts-fiscales) ; back : `bilan_fiscalite.parts_retenues`. Les parts saisies depuis l'avis (`nbPartsSaisi`, entre 0 exclu et 50) priment ; sinon celles de l'état civil : 2 parts de base pour un couple soumis à imposition commune ou un veuf avec enfant à charge, 1 sinon ; une demi-part pour chacun des deux premiers enfants à charge, une part ensuite, moitié en résidence alternée (l'alterné après les exclusifs) ; parent isolé +0,5 (+0,25 si tous ses enfants sont en alternance) ; une demi-part par déclarant handicapé (le conjoint seulement dans un couple) et par enfant invalide (un quart en alternance). `nbParts` stocké n'est jamais lu.",
+    "cas": [
+      {
+        "nom": "Fiche vide : une part",
+        "fiche": {},
+        "parts": 1
+      },
+      {
+        "nom": "Couple marié, deux enfants à charge : 3 parts",
+        "fiche": {
+          "situationMatrimoniale": "Marié(e)",
+          "enfants": [
+            {
+              "id": "e1",
+              "prenom": "",
+              "aCharge": true
+            },
+            {
+              "id": "e2",
+              "prenom": "",
+              "aCharge": true
+            }
+          ]
+        },
+        "parts": 3
+      },
+      {
+        "nom": "Conjoint handicapé, 2,5 parts ; le `nbParts` stocké d'avant (2) ne compte pas",
+        "fiche": {
+          "situationMatrimoniale": "Marié(e)",
+          "nbParts": "2",
+          "personne1": {
+            "handicap": false
+          },
+          "personne2": {
+            "handicap": true
+          }
+        },
+        "parts": 2.5
+      },
+      {
+        "nom": "Les parts saisies depuis l'avis priment (« 3,5 »)",
+        "fiche": {
+          "situationMatrimoniale": "Marié(e)",
+          "nbPartsSaisi": "3,5",
+          "nbParts": "2"
+        },
+        "parts": 3.5
+      },
+      {
+        "nom": "Une saisie hors bornes (80) n'est pas un nombre de parts : celles de l'état civil",
+        "fiche": {
+          "situationMatrimoniale": "Pacsé(e)",
+          "nbPartsSaisi": "80"
+        },
+        "parts": 2
+      },
+      {
+        "nom": "Parent isolé, un enfant à charge exclusive : 2 parts",
+        "fiche": {
+          "situationMatrimoniale": "Célibataire",
+          "parentIsole": true,
+          "enfants": [
+            {
+              "id": "e1",
+              "prenom": "",
+              "aCharge": true
+            }
+          ]
+        },
+        "parts": 2
+      },
+      {
+        "nom": "Parent isolé, un seul enfant en résidence alternée : 1,5 part",
+        "fiche": {
+          "situationMatrimoniale": "Divorcé(e)",
+          "parentIsole": true,
+          "enfants": [
+            {
+              "id": "e1",
+              "prenom": "",
+              "aCharge": true,
+              "gardeAlternee": true
+            }
+          ]
+        },
+        "parts": 1.5
+      },
+      {
+        "nom": "Veuf avec un enfant à charge : 2,5 parts, sans majoration de parent isolé",
+        "fiche": {
+          "situationMatrimoniale": "Veuf(ve)",
+          "parentIsole": true,
+          "enfants": [
+            {
+              "id": "e1",
+              "prenom": "",
+              "aCharge": true
+            }
+          ]
+        },
+        "parts": 2.5
+      },
+      {
+        "nom": "Célibataire : le handicap coché sur la seconde personne ne fait pas de demi-part",
+        "fiche": {
+          "situationMatrimoniale": "Célibataire",
+          "personne2": {
+            "handicap": true
+          }
+        },
+        "parts": 1
+      },
+      {
+        "nom": "Situation lue sans espaces autour, déclarant handicapé : 2,5 parts",
+        "fiche": {
+          "situationMatrimoniale": " Pacsé(e) ",
+          "personne1": {
+            "handicap": true
+          }
+        },
+        "parts": 2.5
+      },
+      {
+        "nom": "Trois enfants, dont un invalide et un autre proche ignoré : 4,5 parts",
+        "fiche": {
+          "situationMatrimoniale": "Marié(e)",
+          "enfants": [
+            {
+              "id": "e1",
+              "prenom": "",
+              "aCharge": true
+            },
+            {
+              "id": "e2",
+              "prenom": "",
+              "aCharge": true,
+              "handicap": true
+            },
+            {
+              "id": "e3",
+              "prenom": "",
+              "aCharge": true
+            },
+            {
+              "id": "e4",
+              "prenom": "",
+              "aCharge": true,
+              "lien": "autre"
+            },
+            {
+              "id": "e5",
+              "prenom": "",
+              "aCharge": false
+            }
+          ]
+        },
+        "parts": 4.5
+      }
+    ]
+  },
+  "fiscalite_estimee": {
+    "_lisez_moi": "Le revenu imposable estimé, les parts retenues et la TMI estimée de l'étiquette Fiscalité, calculs de sensibilisation jamais imprimés. Front : `revenuImposableEstime` (lib/estimation-impot), `partsRetenuesDeLaFiche`, `tmiCalculee` (quotient plafonné, CGI art. 197-2) ; back : `bilan_fiscalite.bases_du_foyer` moins les déductions en cours, `parts_retenues`, `tmi_calculee`. `impot_estime` (barème au quotient plafonné, décote) et `seuils` (seuils de passage de l'escalier, barème × parts du quotient) : front seul, l'impôt estimé n'a pas de jumeau serveur. `parametres_revenus` : ce qui remplace les défauts du serveur pour ces cas (barème des revenus 2025, plafond de 1 807 € par demi-part). Foyer de démo : salaires 42 000 et 35 800 nets (10 % : 70 020), revenus fonciers au réel 15 000 - 5 800 = 9 200, versements PER 5 000 ; couple marié, un enfant à charge, 2,5 parts.",
+    "parametres_revenus": {
+      "bareme_ir_1_part": [
+        {
+          "jusqu_a_euros": 11600,
+          "taux_pct": 0
+        },
+        {
+          "jusqu_a_euros": 29579,
+          "taux_pct": 11
+        },
+        {
+          "jusqu_a_euros": 84577,
+          "taux_pct": 30
+        },
+        {
+          "jusqu_a_euros": 181917,
+          "taux_pct": 41
+        },
+        {
+          "jusqu_a_euros": null,
+          "taux_pct": 45
+        }
+      ],
+      "plafonnement_quotient_familial": {
+        "demi_part_euros": 1807,
+        "parent_isole_euros": 4262,
+        "veuf_euros": 2011,
+        "invalidite_euros": 1801
+      },
+      "traitements_salaires": {
+        "abattement_pct": 10,
+        "plancher_euros": 509,
+        "plafond_euros": 14555
+      },
+      "decote": {
+        "seuil_celibataire_euros": 1982,
+        "seuil_couple_euros": 3277,
+        "montant_celibataire_euros": 897,
+        "montant_couple_euros": 1483,
+        "taux_pct": 45.25
+      }
+    },
+    "annee": 2026,
+    "cas": [
+      {
+        "nom": "Foyer de démo : 74 220 € à 2,5 parts, quotient plafonné, 30 %, impôt 6 667 €",
+        "fiche": {
+          "situationMatrimoniale": "Marié(e)",
+          "enfants": [
+            {
+              "id": "e1",
+              "prenom": "",
+              "aCharge": true
+            }
+          ],
+          "revenus": [
+            {
+              "id": "s1",
+              "titulaire": "personne1",
+              "categorie": "traitements_salaires",
+              "libelle": "Salaire",
+              "montant_net": "42000"
+            },
+            {
+              "id": "s2",
+              "titulaire": "personne2",
+              "categorie": "traitements_salaires",
+              "libelle": "Salaire",
+              "montant_net": "35800"
+            },
+            {
+              "id": "f1",
+              "titulaire": "personne1",
+              "categorie": "fonciers",
+              "regime": "reel",
+              "libelle": "Loyers",
+              "montant_brut": "15000",
+              "abattement": "frais_reels",
+              "frais_reels": "5800"
+            }
+          ],
+          "dispositifsDeductions": [
+            {
+              "dispositif": "Versements PER",
+              "montant": "5000",
+              "anneeFin": ""
+            }
+          ]
+        },
+        "revenu_imposable": 74220,
+        "parts": 2.5,
+        "tmi": 30,
+        "impot_estime": 6667,
+        "seuils": [
+          23200,
+          59158,
+          169154,
+          363834
+        ]
+      },
+      {
+        "nom": "Même foyer, 6 220 € déduits : 73 000 €, 11 % sans le plafonnement, 30 % avec",
+        "fiche": {
+          "situationMatrimoniale": "Marié(e)",
+          "enfants": [
+            {
+              "id": "e1",
+              "prenom": "",
+              "aCharge": true
+            }
+          ],
+          "revenus": [
+            {
+              "id": "s1",
+              "titulaire": "personne1",
+              "categorie": "traitements_salaires",
+              "libelle": "Salaire",
+              "montant_net": "42000"
+            },
+            {
+              "id": "s2",
+              "titulaire": "personne2",
+              "categorie": "traitements_salaires",
+              "libelle": "Salaire",
+              "montant_net": "35800"
+            },
+            {
+              "id": "f1",
+              "titulaire": "personne1",
+              "categorie": "fonciers",
+              "regime": "reel",
+              "libelle": "Loyers",
+              "montant_brut": "15000",
+              "abattement": "frais_reels",
+              "frais_reels": "5800"
+            }
+          ],
+          "dispositifsDeductions": [
+            {
+              "dispositif": "Versements PER",
+              "montant": "6220",
+              "anneeFin": ""
+            }
+          ]
+        },
+        "revenu_imposable": 73000,
+        "parts": 2.5,
+        "tmi": 30,
+        "impot_estime": 6301,
+        "seuils": [
+          23200,
+          59158,
+          169154,
+          363834
+        ]
+      },
+      {
+        "nom": "Personne seule, 2 parts saisies depuis l'avis : elles priment sur le `nbParts` stocké (1) ; 36 000 €, pas de plafonnement (avantage 2 496 < 3 614), 11 %, décote : 1 148 €",
+        "fiche": {
+          "situationMatrimoniale": "Célibataire",
+          "nbPartsSaisi": "2",
+          "nbParts": "1",
+          "revenus": [
+            {
+              "id": "s1",
+              "titulaire": "personne1",
+              "categorie": "traitements_salaires",
+              "libelle": "Salaire",
+              "montant_net": "40000"
+            }
+          ],
+          "dispositifsDeductions": [
+            {
+              "dispositif": "Ancien",
+              "montant": "5000",
+              "anneeFin": "2020"
+            }
+          ]
+        },
+        "revenu_imposable": 36000,
+        "parts": 2,
+        "tmi": 11,
+        "impot_estime": 1148,
+        "seuils": [
+          23200,
+          59158,
+          169154,
+          363834
+        ]
+      }
+    ]
+  },
+  "moyens_investissement": {
+    "_lisez_moi": "Le Total foyer des moyens d'investissement, saisi à la main (prime) sinon Monsieur + Madame (+ la case commune d'avant pour la capacité). Front : `capaciteDuFoyer`, `enveloppeDuFoyer` (lib/moyens-investissement) ; back : `moyens_investissement.capacite_mensuelle_du_foyer`, `enveloppe_confiee`. `null` : rien de saisi. `parts` : « soit X % du patrimoine financier », front `partDuPatrimoineFinancier` (lib/objectifs-r1), back `moyens_investissement.part_du_patrimoine_financier` ; `null` : pas de part.",
+    "cas": [
+      {
+        "nom": "Fiche d'avant : le montant du foyer seul (enveloppe) et la case commune (capacité)",
+        "fiche": {
+          "epargneDisponibleInvestir": "100 000",
+          "effortEpargneMensuel": "500"
+        },
+        "capacite": 500,
+        "enveloppe": 100000
+      },
+      {
+        "nom": "Monsieur seul rempli : le total est son montant",
+        "fiche": {
+          "effortEpargneMensuelPersonne1": "300",
+          "epargneDisponibleInvestirPersonne1": "50 000"
+        },
+        "capacite": 300,
+        "enveloppe": 50000
+      },
+      {
+        "nom": "Monsieur + Madame, sans total saisi : l'addition",
+        "fiche": {
+          "effortEpargneMensuelPersonne1": "300",
+          "effortEpargneMensuelPersonne2": "200",
+          "epargneDisponibleInvestirPersonne1": "10 000",
+          "epargneDisponibleInvestirPersonne2": "20 000"
+        },
+        "capacite": 500,
+        "enveloppe": 30000
+      },
+      {
+        "nom": "Total saisi à la main, différent de la somme : il prime",
+        "fiche": {
+          "effortEpargneMensuelPersonne1": "300",
+          "effortEpargneMensuelPersonne2": "200",
+          "effortEpargneMensuelFoyer": "1 000",
+          "epargneDisponibleInvestirPersonne1": "10 000",
+          "epargneDisponibleInvestirPersonne2": "20 000",
+          "epargneDisponibleInvestir": "25 000"
+        },
+        "capacite": 1000,
+        "enveloppe": 25000
+      },
+      {
+        "nom": "Total vidé : retour à l'addition",
+        "fiche": {
+          "effortEpargneMensuelPersonne1": "300",
+          "effortEpargneMensuelFoyer": "",
+          "epargneDisponibleInvestirPersonne2": "8 000",
+          "epargneDisponibleInvestir": "  "
+        },
+        "capacite": 300,
+        "enveloppe": 8000
+      },
+      {
+        "nom": "Couple d'avant avec une case commune : comptée, rien ne change",
+        "fiche": {
+          "effortEpargneMensuelPersonne1": "300",
+          "effortEpargneMensuelPersonne2": "200",
+          "effortEpargneMensuel": "100"
+        },
+        "capacite": 600,
+        "enveloppe": null
+      },
+      {
+        "nom": "Rien de saisi : nul, jamais 0",
+        "fiche": {},
+        "capacite": null,
+        "enveloppe": null
+      },
+      {
+        "nom": "0 saisi est une réponse",
+        "fiche": {
+          "effortEpargneMensuelFoyer": "0",
+          "epargneDisponibleInvestir": "0"
+        },
+        "capacite": 0,
+        "enveloppe": 0
+      },
+      {
+        "nom": "Très gros montants",
+        "fiche": {
+          "effortEpargneMensuelPersonne1": "999 999 999",
+          "effortEpargneMensuelPersonne2": "1",
+          "epargneDisponibleInvestirPersonne1": "1 000 000 000",
+          "epargneDisponibleInvestirPersonne2": "2 500 000,5"
+        },
+        "capacite": 1000000000,
+        "enveloppe": 1002500000.5
+      },
+      {
+        "nom": "Une capacité négative d'avant se lit vide ; Madame seule fait le total",
+        "fiche": {
+          "effortEpargneMensuelPersonne1": "-500",
+          "effortEpargneMensuelPersonne2": "200"
+        },
+        "capacite": 200,
+        "enveloppe": null
+      },
+      {
+        "nom": "Toutes les cases négatives : rien de saisi (null), pas « -500 €/mois »",
+        "fiche": {
+          "effortEpargneMensuelPersonne1": "-500",
+          "effortEpargneMensuel": "-100"
+        },
+        "capacite": null,
+        "enveloppe": null
+      },
+      {
+        "nom": "Un Total foyer négatif ne prime pas : retour à l'addition (300 + 200)",
+        "fiche": {
+          "effortEpargneMensuelPersonne1": "300",
+          "effortEpargneMensuelPersonne2": "200",
+          "effortEpargneMensuelFoyer": "-1 000",
+          "epargneDisponibleInvestir": "-50 000",
+          "epargneDisponibleInvestirPersonne1": "20 000"
+        },
+        "capacite": 500,
+        "enveloppe": 20000
+      },
+      {
+        "nom": "« 0 » reste une réponse ; « -0 » aussi (zéro, pas négatif)",
+        "fiche": {
+          "effortEpargneMensuelPersonne1": "0",
+          "effortEpargneMensuelFoyer": "-0"
+        },
+        "capacite": 0,
+        "enveloppe": null
+      }
+    ],
+    "parts": [
+      {
+        "nom": "Foyer de référence : 80 000 sur 389 950 (20,5 %)",
+        "montant": 80000,
+        "patrimoine": 389950,
+        "part": 21
+      },
+      {
+        "nom": "Total saisi 100 000 sur 389 950 (25,6 %)",
+        "montant": 100000,
+        "patrimoine": 389950,
+        "part": 26
+      },
+      {
+        "nom": "Moins de 1 % : 1 000 sur 389 950 s'arrondit à 0",
+        "montant": 1000,
+        "patrimoine": 389950,
+        "part": 0
+      },
+      {
+        "nom": "La moitié s'arrondit vers le haut : 1 sur 8 (12,5 %)",
+        "montant": 1,
+        "patrimoine": 8,
+        "part": 13
+      },
+      {
+        "nom": "Plus que le patrimoine financier : 500 000 sur 389 950",
+        "montant": 500000,
+        "patrimoine": 389950,
+        "part": 128
+      },
+      {
+        "nom": "Sans patrimoine financier : pas de part",
+        "montant": 50000,
+        "patrimoine": 0,
+        "part": null
+      },
+      {
+        "nom": "Enveloppe nulle : pas de part",
+        "montant": 0,
+        "patrimoine": 389950,
+        "part": null
+      },
+      {
+        "nom": "Rien de saisi : pas de part",
+        "montant": null,
+        "patrimoine": 389950,
+        "part": null
+      },
+      {
+        "nom": "Très gros montants : 123 456 789 sur 987 654 321",
+        "montant": 123456789,
+        "patrimoine": 987654321,
+        "part": 12
+      }
+    ]
+  }
+}

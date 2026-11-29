@@ -1,0 +1,109 @@
+"""Import de tous les modèles : sans lui, `Base.metadata` est incomplet pour
+l'autogénération Alembic. Les noms importés ne sont pas lus : l'import
+enregistre la table sur `Base`."""
+
+from app.models.activite import (
+    RendezVous,
+    Interaction,
+    AppelLead,
+)
+from app.models.compte_signature import (
+    CompteSignature,
+    EvenementWebhookSignature,
+)
+from app.models.conformite_etapes import (
+    ConformiteEtape,
+    DerogationConformite,
+)
+from app.models.criblage import (
+    GelAvoirsRegistre,
+    GelAvoirsNom,
+    GelAvoirsImport,
+    CriblageCorrespondance,
+)
+from app.models.crm import (
+    ImportLot,
+    Foyer,
+    Personne,
+    Opportunite,
+    FichePatrimoniale,
+    QuestionnaireEnvoi,
+    BeneficiaireEffectif,
+    OppositionTelephone,
+)
+from app.models.depot import (
+    LienDepot,
+    SoumissionDepot,
+)
+from app.models.emails import (
+    EmailProgramme,
+    TemplateMail,
+    ImageSignature,
+    CompteGoogle,
+)
+from app.models.notification import (
+    Notification,
+)
+from app.models.organisation import (
+    Utilisateur,
+    Reseau,
+    Cabinet,
+    UtilisateurCabinet,
+    RolePersonnalise,
+)
+from app.models.plateforme import (
+    ParametrePlateforme,
+)
+from app.models.reglementaire import (
+    DossierReglementaire,
+    DocumentGenere,
+    SignataireDocument,
+    EnveloppeSignature,
+    EnveloppeDocument,
+    PieceDossier,
+)
+from app.models.verdicts import (
+    VerdictPiece,
+)
+
+__all__ = [
+    "AppelLead",
+    "BeneficiaireEffectif",
+    "Cabinet",
+    "CompteGoogle",
+    "CompteSignature",
+    "ConformiteEtape",
+    "CriblageCorrespondance",
+    "DerogationConformite",
+    "DocumentGenere",
+    "DossierReglementaire",
+    "EmailProgramme",
+    "EnveloppeDocument",
+    "EnveloppeSignature",
+    "EvenementWebhookSignature",
+    "FichePatrimoniale",
+    "Foyer",
+    "GelAvoirsImport",
+    "GelAvoirsNom",
+    "GelAvoirsRegistre",
+    "ImageSignature",
+    "ImportLot",
+    "Interaction",
+    "LienDepot",
+    "Notification",
+    "Opportunite",
+    "OppositionTelephone",
+    "ParametrePlateforme",
+    "Personne",
+    "PieceDossier",
+    "QuestionnaireEnvoi",
+    "RendezVous",
+    "Reseau",
+    "RolePersonnalise",
+    "SignataireDocument",
+    "SoumissionDepot",
+    "TemplateMail",
+    "Utilisateur",
+    "UtilisateurCabinet",
+    "VerdictPiece",
+]

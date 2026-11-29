@@ -1,0 +1,109 @@
+# CRM Prospection
+
+Un CRM de prospection pour conseillers en gestion de patrimoine (CGP) : des
+leads jusqu'à l'entrée en relation, avec le bilan patrimonial et la conformité
+client.
+
+## Ce que fait l'application
+
+- **Leads** : import CSV, appels et leur issue, statuts (nouveau, injoignable,
+  à rappeler, RDV pris, pas intéressé, hors cible, opposition), pot commun.
+- **Prospects** : trois étapes, R-1 (présentation du cabinet), R0 (entrée en
+  relation) et R1 (découverte et bilan), avec rendez-vous, report, rendez-vous
+  manqué, relance, pause et perte.
+- **Fiche prospect** : foyer, bilan patrimonial complet (état civil et famille,
+  patrimoine personnel et professionnel, revenus, fiscalité, charges, objectifs,
+  crédits, retraite, prévoyance), rendez-vous, journal, documents.
+- **Fiche société** : la société et les personnes qui y sont liées.
+- **Conformité client** : document d'entrée en relation (DER), lettre de
+  mission, bilan signé, contrôle LCB-FT, criblage contre le registre national
+  des gels d'avoirs, signature électronique Yousign, lien de dépôt des pièces
+  pour le client.
+- **Google** : agenda et envoi de mails depuis la boîte du conseiller.
+
+## Prérequis
+
+- Docker (pour Postgres)
+- Python 3.12 et [uv](https://docs.astral.sh/uv/)
+- Node.js 20 ou plus récent et npm
+
+## Installer et lancer
+
+```sh
+# 1. La base de données (Postgres 16 sur le port 5440)
+docker compose up -d
+
+# 2. L'API (port 8021)
+cd backend
+uv sync
+cp .env.example .env
+#    puis remplir JWT_SECRET et CLE_CHIFFREMENT_SECRETS dans .env
+#    (les commandes pour les générer sont écrites dans le fichier)
+uv run playwright install chromium   # sert au rendu des PDF
+uv run alembic upgrade head
+uv run python -m app.seed_demo       # données fictives de démonstration
+uv run uvicorn app.main:app --reload --port 8021
+
+# 3. Le front (port 5183), dans un autre terminal
+cd frontend
+npm ci
+npm run dev
+```
+
+Ouvrir http://localhost:5183 et se connecter avec le compte de démonstration :
+
+- email : `demo@exemple.fr`
+- mot de passe : `Demo-CRM-2026`
+
+Toutes les données de démonstration sont inventées.
+
+## Comptes
+
+Créer un compte, ou réinitialiser le mot de passe d'un compte existant :
+
+```sh
+cd backend
+uv run python -m app.creer_utilisateur --email jeanne@exemple.fr \
+    --mot-de-passe 'Un-mot-de-passe-long' --prenom Jeanne --nom Martin \
+    --cabinet "Cabinet Martin"
+```
+
+Avec `--provisoire`, l'utilisateur devra changer son mot de passe à la
+première connexion.
+
+## Intégrations facultatives
+
+L'application fonctionne sans elles ; les gestes concernés se disent
+simplement désactivés.
+
+- **Google (Agenda, Gmail)** : créer un client OAuth « Application Web » dans
+  un projet Google Cloud, avec l'URI de redirection
+  `http://localhost:8021/api/v1/oauth/google/callback`, puis remplir
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `GOOGLE_REDIRECT_URI` dans
+  `backend/.env`. Chaque conseiller connecte ensuite sa boîte depuis Réglages.
+- **Yousign** : chaque cabinet pose sa clé d'API Yousign dans Réglages.
+
+## Tests
+
+```sh
+cd backend && unset NODE_OPTIONS && uv run pytest && uv run ruff check .
+cd frontend && npm run typecheck && npm run lint && npm test && npm run build
+```
+
+Les tests du backend utilisent la base `crm_prospection_tests`, créée par
+Docker au premier démarrage.
+
+## Organisation du code
+
+```
+backend/    API FastAPI, SQLAlchemy 2, Alembic (une migration initiale)
+  app/routers/    les routes HTTP
+  app/services/   la logique métier (bilan, LCB-FT, signature, mails...)
+  app/models/     les tables
+  ROUTES.txt      la liste des routes servies
+frontend/   React, Vite, TypeScript, Tailwind, shadcn/ui, TanStack Query
+  src/pages/        les écrans
+  src/components/   les composants (crm/, societe/, commun/, ui/...)
+```
+
+Plus de détails dans `backend/README.md` et `frontend/README.md`.
