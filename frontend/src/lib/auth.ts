@@ -80,6 +80,24 @@ export async function connexion(email: string, motDePasse: string): Promise<void
   poserJeton(corps.jeton);
 }
 
+// Connexion automatique (`CONNEXION_AUTOMATIQUE` côté serveur) : ouvre la
+// session sans mot de passe sur un poste local. Rend `false`, sans lever,
+// quand le serveur la refuse ou qu'il est injoignable : on repart du login.
+export async function connexionAutomatique(): Promise<boolean> {
+  try {
+    const reponse = await fetch(`${API_BASE_URL}/auth/connexion-automatique`, {
+      method: "POST",
+    });
+    if (!reponse.ok) return false;
+    const corps = (await reponse.json()) as { jeton?: string };
+    if (!corps.jeton || !sessionDepuisJeton(corps.jeton)) return false;
+    poserJeton(corps.jeton);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function deconnexion(): Promise<void> {
   ecrireStockage(CLE_EMAIL, null);
   oublierJeton();

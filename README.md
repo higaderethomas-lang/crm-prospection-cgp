@@ -50,7 +50,14 @@ npm ci
 npm run dev
 ```
 
-Ouvrir http://localhost:5183 et se connecter avec le compte de démonstration :
+Ouvrir http://localhost:5183 : l'application s'ouvre directement sur le
+compte de démonstration, sans écran de connexion (réglage
+`CONNEXION_AUTOMATIQUE` de `backend/.env`).
+
+Pour remettre l'écran de connexion, vider `CONNEXION_AUTOMATIQUE` puis
+relancer l'API. **À faire impérativement si l'application est installée sur un
+serveur avec de vraies données clients.** La connexion automatique ne marche de
+toute façon que depuis la machine elle-même. Compte de démonstration :
 
 - email : `demo@exemple.fr`
 - mot de passe : `Demo-CRM-2026`

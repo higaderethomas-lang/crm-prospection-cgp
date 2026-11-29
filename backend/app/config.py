@@ -20,6 +20,12 @@ class Reglages(BaseSettings):
     # Durée de vie d'un jeton de session, en heures.
     jwt_duree_heures: int = 12
 
+    # Connexion automatique : l'email d'un compte existant. Posé, le front
+    # s'ouvre directement sur ce compte, sans écran de connexion
+    # (app/routers/auth.py). Réservé à un poste local : la route refuse toute
+    # requête qui ne vient pas de la machine elle-même. Vide : désactivée.
+    connexion_automatique: str | None = None
+
     # Racine du stockage des fichiers (photos, PDF, pièces déposées) : un
     # sous-dossier par « bucket » (app/services/stockage_fichiers.py).
     stockage_dossier: str = "./donnees/fichiers"
@@ -51,7 +57,8 @@ class Reglages(BaseSettings):
 
     @field_validator(
         "google_client_id", "google_client_secret", "google_redirect_uri",
-        "cle_chiffrement_secrets", "logs_dir", mode="before",
+        "cle_chiffrement_secrets", "logs_dir", "connexion_automatique",
+        mode="before",
     )
     @classmethod
     def _vide_vaut_absent(cls, valeur: object) -> object:

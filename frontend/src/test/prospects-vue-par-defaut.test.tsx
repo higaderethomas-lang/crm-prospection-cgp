@@ -127,7 +127,7 @@ describe("Vue par défaut de l'onglet Prospects", () => {
     await waitFor(() => expect(listerProspectsMock).toHaveBeenCalled());
 
     fireEvent.change(screen.getByPlaceholderText(/Rechercher/), {
-      target: { value: "Higadere" },
+      target: { value: "Durand" },
     });
 
     await waitFor(() =>
