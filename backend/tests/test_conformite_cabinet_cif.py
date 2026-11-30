@@ -133,3 +133,35 @@ def test_lecture_reconnait_le_statut_cif():
     from app.services.conformite_cabinet.lecture import _normaliser_statuts
 
     assert _normaliser_statuts(["Formation AMF", "IAS"]) == ["cif", "coa"]
+
+
+def _adhesion(session, cabinet, association, numero="A123"):
+    from app.services.conformite_cabinet.validation import _ecrire_fiche
+
+    piece = PieceCabinet(
+        cabinet_id=cabinet.id, type_piece="adhesion_association", etat="validee",
+        fichier_cle="pieces-cabinet/a.pdf", nom_fichier="a.pdf", mime="application/pdf",
+        taille_octets=10,
+    )
+    _ecrire_fiche(cabinet, piece, {"association": association, "numero_adherent": numero})
+
+
+def test_adhesion_endya_ne_change_pas_l_association_cif(session):
+    cabinet = _cabinet(session, "cif", association_cif="anacofi")
+    _adhesion(session, cabinet, "Endya")
+    assert cabinet.association_cif == "anacofi"
+
+
+def test_adhesion_cncef_renseigne_la_fiche_cif(session):
+    cabinet = _cabinet(session, "cif")
+    _adhesion(session, cabinet, "CNCEF Patrimoine")
+    assert cabinet.association_cif == "cncef"
+    assert cabinet.numero_adherent_cif == "A123"
+    assert cabinet.association is None and cabinet.numero_cncef is None
+
+
+def test_adhesion_coa_seul_inchangee(session):
+    cabinet = _cabinet(session, "coa")
+    _adhesion(session, cabinet, "Endya")
+    assert cabinet.association == "endya" and cabinet.numero_cncef == "A123"
+    assert cabinet.association_cif is None and cabinet.numero_adherent_cif is None

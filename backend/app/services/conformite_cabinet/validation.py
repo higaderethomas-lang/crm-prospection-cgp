@@ -28,6 +28,7 @@ from app.services.conformite_cabinet.mappage import AGREMENTS, PIECES
 CHAMPS_NUMERIQUES = ("montant_sinistre", "montant_annee", "montant", "heures")
 
 _ASSOCIATIONS = tuple(ASSOCIATION_PROFESSIONNELLE.enums)
+ASSOCIATIONS_CIF = frozenset({"cncef", "cncgp", "anacofi", "compagnie_cgp_cif", "autre"})
 
 
 class CorpsValidation(BaseModel):
@@ -167,13 +168,15 @@ def _ecrire_fiche(cabinet: Cabinet, piece: PieceCabinet, valeurs: dict[str, Any]
     elif code == "adhesion_association":
         # Une seule pièce, lue pour l'association du cabinet, CIF ou COA.
         association = association_de(valeurs.get("association"))
+        # Fiche COA, sauf pour un cabinet CIF seul (sans COA, repli COA si aucun agrément).
         if cabinet.agrement_coa or not cabinet.agrement_cif:
             cabinet.numero_cncef = valeurs.get("numero_adherent") or cabinet.numero_cncef
             if association is not None:
                 cabinet.association = association
         if cabinet.agrement_cif:
             cabinet.numero_adherent_cif = valeurs.get("numero_adherent") or cabinet.numero_adherent_cif
-            if association is not None:
+            # Seules les associations admises au CIF (contrainte de la fiche).
+            if association in ASSOCIATIONS_CIF:
                 cabinet.association_cif = association
     elif code == "kbis":
         if not cabinet.siren and valeurs.get("siren"):
