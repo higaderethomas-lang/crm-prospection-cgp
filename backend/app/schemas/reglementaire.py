@@ -78,6 +78,9 @@ class ElementDocumentGenere(BaseModel):
     # prestataire. L'écran ne propose le dépôt que tant qu'il est nul.
     exemplaire_signe_depose_le: datetime | None = None
     depot_exemplaire_possible: bool = False
+    # DER ou lettre de mission signés avant un changement de statut du
+    # cabinet : à refaire signer. Calculé à la lecture, jamais bloquant.
+    a_mettre_a_jour: bool = False
 
     @field_serializer("genere_le")
     def _serialiser_genere_le(self, valeur: datetime) -> str:

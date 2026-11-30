@@ -5,7 +5,11 @@ patrimonial, contrôle LCB-FT).
 Deux vues :
 - `en_cours` : documents au statut `envoye_signature` expédiés par une
   enveloppe (sans enveloppe, un document n'est pas vraiment en cours) ;
-- `signees` : documents signés depuis `JOURS_SIGNEES_RECENTES` jours.
+- `signees` : documents signés depuis `JOURS_SIGNEES_RECENTES` jours ;
+- `a_mettre_a_jour` : DER et lettres de mission signés avant le dernier
+  changement de statut du cabinet (signal sans blocage, calculé à la lecture,
+  voir `services/documents_a_mettre_a_jour.py`). Le drapeau `a_mettre_a_jour`
+  se lit aussi sur les lignes des autres vues.
 
 Relancer : la relance reste celle de l'enveloppe
 (`POST /enveloppes-signature/{id}/relancer`), geste humain. L'écran la
@@ -31,6 +35,7 @@ from app.auth import ECRITURE_DU_DOSSIER, UtilisateurDep
 from app.db import SessionDep
 from app.models.crm import Personne
 from app.models.emails import EmailProgramme
+from app.models.organisation import Cabinet
 from app.models.reglementaire import (
     DocumentGenere,
     EnveloppeDocument,
@@ -38,7 +43,7 @@ from app.models.reglementaire import (
     SignataireDocument,
 )
 from app.schemas.dates import DatetimeZ
-from app.services import horloge
+from app.services import documents_a_mettre_a_jour, horloge
 from app.services.horloge import aujourdhui_paris
 from app.services.personnes import (
     CONSEILLER_NOM,
@@ -88,6 +93,8 @@ class LigneSuiviSignature(BaseModel):
     derniere_relance_le: DatetimeZ | None
     jours_sans_reponse: int | None
     a_relancer: bool
+    # DER ou lettre de mission signés avant un changement de statut du cabinet.
+    a_mettre_a_jour: bool = False
 
 
 class SuiviSignatures(BaseModel):
@@ -161,7 +168,7 @@ def _jours_depuis(instant: datetime | None, aujourdhui: date) -> int | None:
 def suivi_des_signatures(
     session: SessionDep,
     utilisateur: UtilisateurDep,
-    vue: Literal["en_cours", "signees"] = "en_cours",
+    vue: Literal["en_cours", "signees", "a_mettre_a_jour"] = "en_cours",
     conseiller_id: uuid.UUID | None = None,
     cabinet_id: uuid.UUID | None = None,
     reseau_id: uuid.UUID | None = None,
@@ -178,6 +185,7 @@ def suivi_des_signatures(
             CONSEILLER_NOM,
             envoyee_le.label("envoyee_le"),
             _enveloppe_en_vol().label("enveloppe_id"),
+            Cabinet.statuts_modifies_le.label("statuts_modifies_le"),
             _derniere_relance(envoyee_le).label("derniere_relance_le"),
             _compte().label("nb_signataires"),
             _compte(SignataireDocument.signe_le.is_not(None)).label("nb_signes"),
@@ -189,12 +197,17 @@ def suivi_des_signatures(
         )
         .select_from(DocumentGenere)
         .join(Personne, Personne.id == DocumentGenere.personne_id)
+        .join(Cabinet, Cabinet.id == Personne.cabinet_id)
     )
     en_cours = vue == "en_cours"
     if en_cours:
         requete = requete.where(
             DocumentGenere.statut == "envoye_signature", envoyee_le.is_not(None)
         ).order_by(envoyee_le.asc(), DocumentGenere.id)
+    elif vue == "a_mettre_a_jour":
+        requete = requete.where(documents_a_mettre_a_jour.condition_sql()).order_by(
+            DocumentGenere.signe_le.asc().nulls_last(), DocumentGenere.id
+        )
     else:
         requete = requete.where(
             DocumentGenere.statut == "signe",
@@ -237,6 +250,10 @@ def suivi_des_signatures(
             "nb_signes": ligne.nb_signes,
             "derniere_relance_le": ligne.derniere_relance_le,
             "jours_sans_reponse": jours,
+            "a_mettre_a_jour": documents_a_mettre_a_jour.est_a_mettre_a_jour(
+                doc.type, doc.statut, doc.signe_le, doc.finalise_le,
+                ligne.statuts_modifies_le,
+            ),
             "a_relancer": (
                 jours is not None
                 and jours >= JOURS_AVANT_RELANCE

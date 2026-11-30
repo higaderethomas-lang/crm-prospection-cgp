@@ -33,6 +33,7 @@ from app.schemas.reglementaire import (
 )
 from app.routers.mails import EnvoyeurDep
 from app.services import (
+    documents_a_mettre_a_jour,
     depot_fichier,
     relance_signature,
     relecture_signatures,
@@ -197,6 +198,9 @@ def element_document(
         "nb_signes": sum(1 for ligne in lignes if ligne.signe_le is not None),
         "nb_signataires": len(lignes),
         "en_retard": cycle_signature.en_retard(document, lignes),
+        "a_mettre_a_jour": documents_a_mettre_a_jour.document_a_mettre_a_jour(
+            session, document
+        ),
     }
 
 
