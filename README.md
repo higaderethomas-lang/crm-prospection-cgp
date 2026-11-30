@@ -27,8 +27,15 @@ la conformité du cabinet.
 - **Suivi des signatures** : les documents de conformité client partis en
   signature, en cours ou signés ces 30 derniers jours, avec « Relancer »
   proposé après cinq jours sans réponse.
+- **Statuts du cabinet** (écran Mon cabinet) : trois statuts se déclarent
+  librement, seuls ou combinés : CIF (association professionnelle, numéro
+  d'adhérent, conseil indépendant ou non, conditions de la mission), COA et
+  carte T. Au moins un statut principal (CIF ou COA) est requis, et un CIF ne
+  reçoit jamais de fonds. Le DER et la lettre de mission s'adaptent aux
+  statuts ; la convention de réception-transmission d'ordres (RTO), avec son
+  barème d'honoraires, n'est générée que pour un cabinet CIF.
 - **Conformité du cabinet** (écran Mon cabinet) : déclaration des agréments
-  (COA, carte T), checklist annuelle des pièces exigées, dépôt d'une pièce ou
+  (CIF, COA, carte T), checklist annuelle des pièces exigées selon les statuts, dépôt d'une pièce ou
   d'un lot (rangé automatiquement), validation par le conseiller, archives,
   échéances et relances, contrôle du numéro au registre ORIAS, liste des
   assureurs du cabinet (reprise dans le DER). La lecture des pièces par IA

@@ -13,7 +13,7 @@ Idempotent : identifiants fixes, ce qui existe déjà n'est pas recréé. Pose :
   Rsign), dont deux avec un bilan patrimonial partiellement rempli, un
   business potentiel saisi (PU, PP, PS) et un dossier déjà signé ;
 - deux sociétés liées à leur dirigeant (bénéficiaire effectif) ;
-- la conformité du cabinet : agréments COA et carte T déclarés, une liste
+- la conformité du cabinet : agréments CIF (association cncef), COA et carte T déclarés, une liste
   d'assureurs, des pièces validées, une à valider, une archivée (fichiers
   PDF factices écrits sur disque par `stockage_documents`) ;
 - des documents de conformité client partis en signature (écran Suivi des
@@ -430,6 +430,22 @@ def _conformite_cabinet(session: SessionSql, maintenant: datetime) -> int:
         cabinet.agrement_carte_t = True
         cabinet.categorie_orias_assurance = "coa"
         cabinet.association = "autre"
+        # Le cabinet de démonstration est aussi CIF (conseil non indépendant,
+        # RTO rémunérée par honoraires).
+        cabinet.agrement_cif = True
+        cabinet.association_cif = "cncef"
+        cabinet.numero_adherent_cif = "CNCEF-0000"
+        cabinet.conseil_cif_independant = False
+        cabinet.conditions_mission_cif = {
+            "mode_remuneration": "honoraires", "honoraires_montant": "1 500 €",
+            "duree_mois": 12, "suivi_periodique": True,
+        }
+        cabinet.rto_remuneration = "honoraires"
+        cabinet.rto_bareme = [
+            {"libelle": "Ordre sur titres vifs", "montant": "50 €"},
+            {"libelle": "Souscription de parts d'OPC", "montant": "30 €"},
+        ]
+        cabinet.statuts_modifies_le = maintenant
         cabinet.agrements_declares_le = maintenant
     for rang, nom in enumerate(ASSUREURS):
         if session.get(Assureur, _id(400 + rang)) is None:

@@ -92,6 +92,8 @@ DELETE /api/v1/personnes/{personne_id}/lien-depot
 GET /api/v1/personnes/{personne_id}/lien-depot
 POST /api/v1/personnes/{personne_id}/lien-depot
 GET /api/v1/personnes/{personne_id}/lien-depot/mail
+GET /api/v1/personnes/{personne_id}/mission-cif
+PUT /api/v1/personnes/{personne_id}/mission-cif
 POST /api/v1/personnes/{personne_id}/mails
 GET /api/v1/personnes/{personne_id}/parcours-vente
 GET /api/v1/personnes/{personne_id}/photo

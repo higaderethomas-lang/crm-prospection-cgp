@@ -90,3 +90,18 @@ def test_seed_analyse_rdv_en_attente(
     assert reponse.status_code == 200, reponse.text
     statuts = sorted(e["statut"] for e in reponse.json()["elements"])
     assert statuts == ["a_confirmer", "conflit"]
+
+
+def test_seed_cabinet_cif_et_coa(session: SessionSql, monkeypatch, tmp_path) -> None:
+    """Le cabinet de démonstration est CIF + COA, avec une RTO à honoraires."""
+    from app.models.organisation import Cabinet
+
+    monkeypatch.setattr(reglages, "stockage_dossier", str(tmp_path / "fichiers"))
+    semer(session)
+    cabinet = session.get(Cabinet, ID_CABINET)
+    assert cabinet.agrement_cif and cabinet.agrement_coa
+    assert cabinet.association_cif == "cncef"
+    assert cabinet.conseil_cif_independant is False
+    assert cabinet.rto_remuneration == "honoraires"
+    assert len(cabinet.rto_bareme) == 2
+    assert cabinet.conditions_mission_cif["mode_remuneration"] == "honoraires"
