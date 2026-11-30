@@ -14,11 +14,43 @@ from datetime import date
 from sqlalchemy.orm import Session as SessionSql
 
 from app.models.crm import Personne
+from app.erreurs import ErreurApi
 from app.models.organisation import Cabinet, Utilisateur
+from app.models.reglementaire import DossierReglementaire
+from app.schemas.cabinet import ConditionsMissionCif
 from app.services.horloge import aujourdhui_paris
 from app.services.personnes import nom_affichage_py
 from app.services.rapports import donnees_der, lettre_mission, mentions
 from app.services.signataire import signataire_de
+
+
+def conditions_mission(
+    session: SessionSql, personne: Personne, cabinet: Cabinet | None
+) -> lettre_mission.MissionCif | None:
+    """Les conditions de la mission CIF : celles du dossier du client
+    d'abord, puis les conditions par défaut du cabinet, sinon rien. Un
+    cabinet CIF sans aucune des deux ne peut pas composer sa lettre :
+    422 `fiche_cabinet_incomplete`."""
+    if cabinet is None or not cabinet.agrement_cif:
+        return None
+    dossier = session.get(DossierReglementaire, personne.id)
+    brutes = (dossier.donnees or {}).get("mission_cif") if dossier else None
+    brutes = brutes or cabinet.conditions_mission_cif
+    if not brutes:
+        raise ErreurApi(
+            "fiche_cabinet_incomplete",
+            "Les conditions de la mission de conseil ne sont renseignées ni "
+            "dans le dossier du client ni dans la fiche du cabinet.",
+            422,
+            {"conditions_mission_cif": "requises pour un cabinet CIF"},
+        )
+    conditions = ConditionsMissionCif.model_validate(brutes)
+    return lettre_mission.MissionCif(
+        mode_remuneration=conditions.mode_remuneration,
+        honoraires_montant=conditions.honoraires_montant,
+        duree_mois=conditions.duree_mois,
+        suivi_periodique=conditions.suivi_periodique,
+    )
 
 
 def rassembler(
@@ -54,4 +86,5 @@ def rassembler(
         cabinet=mentions.depuis_cabinet(cabinet),
         date_edition=au,
         lieu=donnees_der.ville(cabinet.adresse if cabinet else None),
+        mission_cif=conditions_mission(session, personne, cabinet),
     )

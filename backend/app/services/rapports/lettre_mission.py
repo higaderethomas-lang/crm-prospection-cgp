@@ -55,6 +55,18 @@ class Client:
 
 
 @dataclass(frozen=True)
+class MissionCif:
+    """Les conditions de la mission de conseil en investissements financiers
+    (celles du client, sinon celles du cabinet) : elles s'impriment aux
+    articles de la rémunération, de l'objet et de la durée."""
+
+    mode_remuneration: str
+    honoraires_montant: str
+    duree_mois: int
+    suivi_periodique: bool
+
+
+@dataclass(frozen=True)
 class Donnees:
     client: Client
     conseiller: str
@@ -62,6 +74,8 @@ class Donnees:
     date_edition: date
     # La commune du siège, pour « Fait à » ; vide = « Fait le ».
     lieu: str = ""
+    # Obligatoires pour un cabinet CIF (la garde est à `donnees_lettre_mission`).
+    mission_cif: MissionCif | None = None
 
 
 def styles() -> str:
@@ -81,6 +95,15 @@ def _p(texte: str, classe: str = "") -> str:
 
 def _liste(items: list[str]) -> str:
     return "<ul class='liste-mission'>" + "".join(f"<li>{i}</li>" for i in items) + "</ul>"
+
+
+def _mission(donnees: Donnees) -> MissionCif | None:
+    """Les conditions CIF, seulement pour un cabinet CIF."""
+    return donnees.mission_cif if donnees.cabinet.agrement_cif else None
+
+
+def _mois(duree: int) -> str:
+    return f"{duree} mois"
 
 
 def _article(numero: int, titre: str) -> str:
@@ -134,7 +157,77 @@ def _section_parties(donnees: Donnees) -> Section:
     )
 
 
+def _section_objet_cif(donnees: Donnees) -> Section:
+    cab = donnees.cabinet
+    nom = _t(cab.nom_usage)
+    courtier = mentions.est_courtier(cab)
+    mission = donnees.mission_cif
+    intro = (
+        f"Vous confiez à {nom} une mission de conseil en investissements "
+        "financiers, au sens de l'article L. 541-1 du Code monétaire et "
+        "financier"
+    )
+    if courtier:
+        intro += (
+            ", ainsi qu'une mission de conseil en assurance sur la vie et en "
+            "capitalisation, au sens des articles L. 511-1 et L. 521-4 du Code "
+            "des assurances"
+        )
+    elements = [
+        "l'établissement d'un bilan de votre situation patrimoniale, à partir "
+        "des informations et des pièces que vous communiquez ;",
+        "l'analyse de vos objectifs, de votre horizon de placement, de votre "
+        "connaissance et de votre expérience en matière financière, de votre "
+        "situation financière et de votre capacité à subir des pertes, de "
+        "votre tolérance au risque, ainsi que de vos préférences en matière "
+        "de durabilité ;",
+        "la formulation de recommandations personnalisées portant sur des "
+        "instruments financiers ou des produits d'investissement, remises par "
+        "écrit avec les raisons qui les motivent"
+        + (
+            " ; pour l'assurance, l'assistance à la mise en place des "
+            "contrats retenus"
+            if courtier
+            else ""
+        ),
+    ]
+    if mission and mission.suivi_periodique:
+        elements.append(
+            "le suivi périodique : actualisation de vos informations et "
+            "réexamen de l'adéquation des recommandations déjà formulées à "
+            "votre situation"
+        )
+    elements[-1] += "."
+    sans_suivi = (
+        "Aucun suivi périodique n'est prévu : la mission porte sur les "
+        "recommandations remises pendant sa durée, et leur réexamen "
+        "ultérieur ferait l'objet d'une nouvelle mission. "
+        if mission and not mission.suivi_periodique
+        else ""
+    )
+    fin = sans_suivi + (
+        "La mission est une mission de conseil : elle ne comporte ni gestion "
+        "de portefeuille sous mandat, ni conseil juridique ou fiscal détaché "
+        "des opérations conseillées. Vous restez libre de donner suite ou non "
+        "aux recommandations, et seul décisionnaire de vos investissements. "
+        "Toute prestation hors de ce périmètre, notamment la réception et la "
+        "transmission d'ordres, ferait l'objet d'une convention distincte."
+    )
+    return Section(
+        titre=_article(1, "Objet et périmètre de la mission"),
+        detail="",
+        blocs=[Bloc(html=(
+            blocs.section(_article(1, "Objet et périmètre de la mission"))
+            + _p(f"{intro}. La mission comprend :")
+            + _liste(elements)
+            + _p(fin)
+        ))],
+    )
+
+
 def _section_objet(donnees: Donnees) -> Section:
+    if donnees.cabinet.agrement_cif:
+        return _section_objet_cif(donnees)
     nom = _t(donnees.cabinet.nom_usage)
     return Section(
         titre=_article(1, "Objet et périmètre de la mission"),
@@ -171,15 +264,35 @@ def _section_objet(donnees: Donnees) -> Section:
     )
 
 
+def _activites_cabinet(cab: IdentiteCabinet) -> str:
+    """Ce que le cabinet exerce, et qui le contrôle : la phrase d'ouverture
+    de l'article 2."""
+    nom = _t(cab.nom_usage)
+    assurance = (
+        "l'activité de courtier d'assurance ou de réassurance, réglementée "
+        "par le livre V du Code des assurances et contrôlée par l'Autorité de "
+        "contrôle prudentiel et de résolution"
+    )
+    if not cab.agrement_cif:
+        return f"{nom} exerce {assurance} :"
+    cif = (
+        "l'activité de conseil en investissements financiers, réglementée par "
+        "les articles L. 541-1 et suivants du Code monétaire et financier et "
+        "contrôlée par l'Autorité des marchés financiers"
+    )
+    if mentions.est_courtier(cab):
+        return f"{nom} exerce {assurance}, ainsi que {cif} :"
+    return f"{nom} exerce {cif} :"
+
+
 def _section_statuts(donnees: Donnees) -> Section:
     cab = donnees.cabinet
-    nom = _t(cab.nom_usage)
     lignes: list[tuple[str, str]] = []
     if cab.code_orias:
         lignes.append((
             "ORIAS",
             _t(
-                f"N° {mentions.numero_orias(cab)} {mentions.QUALITE_COURTIER}, "
+                f"N° {mentions.numero_orias(cab)} {mentions.qualites(cab)}, "
                 "registre unique des intermédiaires en assurance, banque et "
                 f"finance (ORIAS, {mentions.ADRESSE_ORIAS}), consultable sur "
                 f"{mentions.SITE_ORIAS}"
@@ -208,35 +321,102 @@ def _section_statuts(donnees: Donnees) -> Section:
         if plafonds:
             rcp += f" ({plafonds})"
         lignes.append(("Responsabilité civile professionnelle", _t(rcp)))
-    lignes.append(("Autorité de contrôle", _t(mentions.ADRESSE_ACPR)))
-    if cab.numero_cncef:
+    if mentions.est_courtier(cab):
+        lignes.append(("Autorité de contrôle", _t(mentions.ADRESSE_ACPR)))
+    if cab.agrement_cif:
+        lignes.append((
+            "Autorité de contrôle du conseil en investissements financiers",
+            _t(mentions.ADRESSE_AMF),
+        ))
+    if cab.numero_cncef and mentions.est_courtier(cab):
         lignes.append((
             "Association professionnelle",
             _t(f"Adhérent de la CNCEF Assurance, n° {cab.numero_cncef}"),
+        ))
+    if cab.agrement_cif:
+        lignes.append((
+            "Association professionnelle du conseil en investissements financiers",
+            _t(mentions.association_cif(cab)),
         ))
     return Section(
         titre=_article(2, "Statuts et immatriculations du cabinet"),
         detail="",
         blocs=[Bloc(html=(
             blocs.section(_article(2, "Statuts et immatriculations du cabinet"))
-            + _p(
-                f"{nom} exerce l'activité de courtier d'assurance ou de "
-                "réassurance, réglementée par le livre V du Code des "
-                "assurances et contrôlée par l'Autorité de contrôle prudentiel "
-                "et de résolution :"
-            )
+            + _p(_activites_cabinet(cab))
             + blocs.paires(lignes, _t)
         ))],
     )
 
 
+def _nature_du_conseil(donnees: Donnees) -> str:
+    """La nature du conseil CIF, indépendant ou non (article L. 541-8-1 du
+    Code monétaire et financier)."""
+    cab = donnees.cabinet
+    nom = _t(cab.nom_usage)
+    if cab.conseil_cif_independant is True:
+        return _p(
+            "<strong>Nature du conseil : conseil indépendant.</strong> "
+            f"{nom} évalue un éventail suffisamment large d'instruments "
+            "financiers disponibles sur le marché, sans se limiter à ceux "
+            "émis ou fournis par des entités avec lesquelles il entretient "
+            "des liens étroits, et ne conserve aucune rémunération de tiers ; "
+            "celles éventuellement reçues sont reversées intégralement au "
+            "client."
+        )
+    if cab.conseil_cif_independant is False:
+        return _p(
+            "<strong>Nature du conseil : conseil non indépendant.</strong> "
+            f"{nom} ne fournit pas son conseil sur une base indépendante : il "
+            "peut recommander des instruments financiers émis ou fournis par "
+            "des entités avec lesquelles il entretient des liens, sa sélection "
+            "peut ne pas porter sur l'ensemble du marché, et il peut percevoir "
+            "des rétrocessions de la part de tiers, dans les conditions "
+            "décrites à l'article 4."
+        )
+    return ""
+
+
+def _information_cif(donnees: Donnees) -> str:
+    nom = _t(donnees.cabinet.nom_usage)
+    return (
+        _p(
+            f"En qualité de conseiller en investissements financiers, {nom} "
+            "est tenu, par les articles L. 541-8-1 et suivants du Code "
+            "monétaire et financier et par le Règlement général de l'AMF "
+            "(livre III, articles 325-1 et suivants), de recueillir avant "
+            "toute recommandation les informations nécessaires sur vos "
+            "objectifs d'investissement, votre situation financière, votre "
+            "connaissance et votre expérience des instruments financiers et "
+            "votre capacité à subir des pertes, et de ne vous recommander que "
+            "ce qui est adapté à votre situation."
+        )
+        + _nature_du_conseil(donnees)
+        + _p(
+            "Avant toute recommandation, vous recevez une information claire "
+            "et non trompeuse sur la nature du conseil, sur les instruments "
+            "financiers envisagés et les risques qui s'y attachent, ainsi que "
+            "sur l'ensemble des coûts et frais, directs et indirects, de la "
+            "prestation et des produits recommandés. Chaque recommandation "
+            "vous est remise par écrit, avec les raisons qui la motivent et "
+            "son adéquation à votre profil."
+        )
+    )
+
+
 def _section_information_conseil(donnees: Donnees) -> Section:
     nom = _t(donnees.cabinet.nom_usage)
+    titre = _article(3, "Obligations d'information et de conseil")
+    cif = _information_cif(donnees) if donnees.cabinet.agrement_cif else ""
+    if donnees.cabinet.agrement_cif and not mentions.est_courtier(donnees.cabinet):
+        return Section(
+            titre=titre, detail="", blocs=[Bloc(html=blocs.section(titre) + cif)]
+        )
     return Section(
-        titre=_article(3, "Obligations d'information et de conseil"),
+        titre=titre,
         detail="",
         blocs=[Bloc(html=(
-            blocs.section(_article(3, "Obligations d'information et de conseil"))
+            blocs.section(titre)
             + _p(
                 f"Conformément à l'article 20 de la directive (UE) 2016/97 sur "
                 "la distribution d'assurances et aux articles L. 521-4 et "
@@ -255,6 +435,7 @@ def _section_information_conseil(donnees: Donnees) -> Section:
                 "écrit et les raisons qui le motivent vous sont remises avant "
                 "la souscription."
             )
+            + cif
         ))],
     )
 
@@ -273,15 +454,79 @@ _BASE_REMUNERATION = {
 _PARAGRAPHES = re.compile(r"\n\s*\n")
 
 
-def _section_remuneration(donnees: Donnees) -> Section:
+def _remuneration_cif(donnees: Donnees) -> str:
+    """Le coût de la mission de conseil en investissements financiers, selon
+    le mode retenu avec le client, puis le sort des rémunérations de tiers
+    (article L. 541-8-1 du Code monétaire et financier)."""
     cab = donnees.cabinet
     nom = _t(cab.nom_usage)
+    mission = donnees.mission_cif
+    html = ""
+    if mission:
+        montant = _t(mission.honoraires_montant)
+        honoraires = (
+            f"Pour la mission de conseil en investissements financiers, {nom} "
+            f"est rémunéré par des honoraires d'un montant de {montant}, "
+            "payés directement par vous."
+        )
+        commissions = (
+            f"Pour la mission de conseil en investissements financiers, {nom} "
+            "est rémunéré par des commissions ou des rétrocessions versées "
+            "par des tiers, producteurs ou distributeurs des instruments "
+            "financiers recommandés."
+        )
+        if mission.mode_remuneration == "honoraires":
+            html += _p(honoraires)
+        elif mission.mode_remuneration == "commissions":
+            html += _p(commissions)
+        else:
+            html += _p(
+                f"Pour la mission de conseil en investissements financiers, "
+                f"{nom} est rémunéré à la fois par des honoraires d'un montant "
+                f"de {montant}, payés directement par vous, et par des "
+                "commissions ou des rétrocessions versées par des tiers, "
+                "producteurs ou distributeurs des instruments financiers "
+                "recommandés."
+            )
+    if cab.conseil_cif_independant is True:
+        html += _p(
+            f"{nom} fournit un conseil indépendant : il ne conserve aucune "
+            "rémunération de tiers ; celles éventuellement reçues à ce titre "
+            "sont reversées intégralement au client dans les meilleurs délais."
+        )
+    elif cab.conseil_cif_independant is False:
+        html += _p(
+            f"Le conseil n'étant pas indépendant, {nom} peut percevoir des "
+            "rétrocessions de commissions ou d'autres avantages de la part de "
+            "tiers, à la condition qu'ils visent à améliorer la qualité du "
+            "service qui vous est rendu. Leur existence, leur nature et leur "
+            "montant ou leur mode de calcul vous sont communiqués avant la "
+            "prestation, et, sur demande, de façon plus détaillée."
+        )
+    return html
+
+
+def _section_remuneration(donnees: Donnees) -> Section:
+    cab = donnees.cabinet
+    if cab.agrement_cif and not mentions.est_courtier(cab):
+        titre = _article(4, "Rémunération du cabinet")
+        return Section(
+            titre=titre,
+            detail="",
+            blocs=[Bloc(html=blocs.section(titre) + _remuneration_cif(donnees))],
+        )
+    nom = _t(cab.nom_usage)
+    introduction = (
+        "Pour les contrats d'assurance distribués"
+        if cab.agrement_cif
+        else "Au titre de la présente mission"
+    )
     # Un paragraphe par mode retenu (migration 0146), comme le DER : un
     # cabinet peut être rémunéré de plusieurs façons, la lettre les dit
     # toutes.
     html = "".join(
         _p(
-            f"Au titre de la présente mission, {nom} est rémunéré sur la base "
+            f"{introduction}, {nom} est rémunéré sur la base "
             f"{_BASE_REMUNERATION[mode]}."
         )
         for mode in cab.modes_remuneration
@@ -304,6 +549,8 @@ def _section_remuneration(donnees: Donnees) -> Section:
             for paragraphe in _PARAGRAPHES.split(cab.mention_sur_commissions)
             if paragraphe.strip()
         )
+    if cab.agrement_cif:
+        html += _remuneration_cif(donnees)
     return Section(
         titre=_article(4, "Rémunération du cabinet"),
         detail="",
@@ -311,9 +558,28 @@ def _section_remuneration(donnees: Donnees) -> Section:
     )
 
 
+def _fonds_cif(donnees: Donnees) -> str:
+    nom = _t(donnees.cabinet.nom_usage)
+    return _p(
+        f"Pour son activité de conseil en investissements financiers, {nom} "
+        "ne reçoit aucun fonds, effet ou valeur de ses clients, autre que sa "
+        "rémunération : les sommes destinées à vos investissements sont "
+        "versées directement par vous à l'établissement ou à la société qui "
+        "les reçoit, et le cabinet ne détient ni fonds ni instruments "
+        "financiers pour votre compte."
+    )
+
+
 def _section_fonds(donnees: Donnees) -> Section:
     cab = donnees.cabinet
     nom = _t(cab.nom_usage)
+    if cab.agrement_cif and not mentions.est_courtier(cab):
+        titre = _article(5, "Encaissement de fonds")
+        return Section(
+            titre=titre,
+            detail="",
+            blocs=[Bloc(html=blocs.section(titre) + _fonds_cif(donnees))],
+        )
     if cab.encaisse_des_fonds:
         garantie = ", ".join(
             p for p in (
@@ -338,6 +604,8 @@ def _section_fonds(donnees: Donnees) -> Section:
             "par elle. La garantie financière de l'article L. 512-7 du Code "
             "des assurances est en conséquence sans objet."
         )
+    if cab.agrement_cif:
+        corps += _fonds_cif(donnees)
     return Section(
         titre=_article(5, "Encaissement de fonds"),
         detail="",
@@ -393,17 +661,23 @@ def _section_reclamation(donnees: Donnees) -> Section:
         mediateur.append(("Site internet", _t(cab.mediateur_site)))
     if cab.mediateur_email:
         mediateur.append(("Courriel", _t(cab.mediateur_email)))
-    return Section(
-        titre=_article(7, "Réclamations et médiation"),
-        detail="",
-        blocs=[Bloc(html=(
-            blocs.section(_article(7, "Réclamations et médiation"))
-            + _p(
-                "En cas de mécontentement, vous pouvez formuler une réclamation "
-                "écrite auprès de notre service interne de réclamation :"
-            )
-            + blocs.paires(interne, _t)
-            + _p(
+    titre = _article(7, "Réclamations et médiation")
+    courtier = mentions.est_courtier(cab)
+    modalites = (
+        "Les modalités détaillées de traitement des réclamations figurent "
+        "dans le document d'entrée en relation qui vous a été remis."
+    )
+    html = (
+        blocs.section(titre)
+        + _p(
+            "En cas de mécontentement, vous pouvez formuler une réclamation "
+            "écrite auprès de notre service interne de réclamation :"
+        )
+        + blocs.paires(interne, _t)
+    )
+    if courtier:
+        html += (
+            _p(
                 "Si la réponse apportée ne vous satisfait pas, vous pouvez "
                 "saisir gratuitement le médiateur de la consommation "
                 "compétent :"
@@ -414,12 +688,19 @@ def _section_reclamation(donnees: Donnees) -> Section:
                 "état de cause être saisi deux mois après l'envoi d'une "
                 "première réclamation écrite, quel que soit l'interlocuteur "
                 "auprès duquel elle a été formulée et qu'il y ait été ou non "
-                "répondu. Les modalités détaillées de traitement des "
-                "réclamations figurent dans le document d'entrée en relation "
-                "qui vous a été remis."
+                "répondu. " + modalites
             )
-        ))],
-    )
+        )
+    if cab.agrement_cif:
+        html += _p(
+            "Pour le conseil en investissements financiers, vous pouvez "
+            "saisir gratuitement le médiateur de l'Autorité des marchés "
+            "financiers si vous n'êtes pas satisfait de la réponse apportée "
+            "à votre réclamation :"
+        ) + blocs.paires(list(mentions.MEDIATEUR_AMF), _t)
+        if not courtier:
+            html += _p(modalites)
+    return Section(titre=titre, detail="", blocs=[Bloc(html=html)])
 
 
 def _section_donnees(donnees: Donnees) -> Section:
@@ -430,7 +711,7 @@ def _section_donnees(donnees: Donnees) -> Section:
         + (f"Responsable du traitement : {_t(cab.rgpd_responsable)}. " if cab.rgpd_responsable else "")
         + (f"Délégué à la protection des données : {_t(cab.rgpd_dpo)}. " if cab.rgpd_dpo else "")
         + "Elles sont collectées pour l'exécution de la présente mission, "
-        "pour répondre au besoin en assurance exprimé et pour permettre au "
+        f"pour répondre au besoin {'en assurance ' if mentions.est_courtier(cab) else ''}exprimé et pour permettre au "
         "cabinet de satisfaire à ses obligations légales, notamment la lutte "
         "contre le blanchiment de capitaux et le financement du terrorisme."
     )
@@ -458,7 +739,63 @@ def _section_donnees(donnees: Donnees) -> Section:
     )
 
 
+def _section_duree_cif(donnees: Donnees) -> Section:
+    cab = donnees.cabinet
+    nom = _t(cab.nom_usage)
+    mission = donnees.mission_cif
+    titre = _article(9, "Durée, résiliation et droit applicable")
+    duree = (
+        f"est conclue pour une durée de {_mois(mission.duree_mois)}"
+        if mission
+        else "est conclue pour une durée indéterminée"
+    )
+    effet = (
+        "contrats d'assurance souscrits par votre intermédiaire et sur les "
+        "opérations réalisées sur ses recommandations"
+        if mentions.est_courtier(cab)
+        else "opérations réalisées sur ses recommandations"
+    )
+    return Section(
+        titre=titre,
+        detail="",
+        blocs=[Bloc(html=(
+            blocs.section(titre)
+            + _p(
+                "La présente mission prend effet à la date de sa signature et "
+                f"{duree}"
+                + (
+                    ", au terme de laquelle elle prend fin, sauf accord écrit "
+                    "des parties pour la prolonger"
+                    if mission
+                    else ""
+                )
+                + ". Chacune des parties peut y mettre fin à tout moment, par "
+                "lettre recommandée avec accusé de réception, moyennant un "
+                "préavis de trente jours. Les prestations réalisées et la "
+                "rémunération due jusqu'à la date d'effet de la résiliation "
+                "restent acquises."
+            )
+            + _p(
+                f"La fin de la mission est sans effet sur les {effet} : "
+                f"{nom} cesse d'en assurer le suivi, et "
+                "les produits et instruments détenus se poursuivent auprès "
+                "des établissements concernés selon leurs propres "
+                "stipulations."
+            )
+            + _p(
+                "La présente lettre de mission est régie par le droit "
+                "français et rédigée en langue française. Tout litige relatif "
+                "à sa validité, son interprétation ou son exécution relève, à "
+                "défaut de résolution amiable ou de médiation, des "
+                "juridictions françaises compétentes."
+            )
+        ))],
+    )
+
+
 def _section_duree(donnees: Donnees) -> Section:
+    if donnees.cabinet.agrement_cif:
+        return _section_duree_cif(donnees)
     nom = _t(donnees.cabinet.nom_usage)
     return Section(
         titre=_article(9, "Durée, résiliation et droit applicable"),
@@ -512,7 +849,14 @@ def _section_signatures(donnees: Donnees) -> Section:
             "<div class='filet-or court'></div>"
             + _p(
                 f"{qui} déclare avoir pris connaissance de la "
-                "présente lettre de mission et en accepter les termes. Établie "
+                "présente lettre de mission"
+                + (
+                    ", notamment de la nature du conseil et de la "
+                    "rémunération du cabinet,"
+                    if donnees.cabinet.agrement_cif
+                    else ""
+                )
+                + " et en accepter les termes. Établie "
                 f"en deux exemplaires, dont un remis au client. {fait}.",
                 "mention-legale",
             )
@@ -526,6 +870,23 @@ def _section_signatures(donnees: Donnees) -> Section:
 # ==========================================================================
 
 
+def _pied_couverture(cab: IdentiteCabinet) -> str:
+    assurance = (
+        "Convention de mission de conseil en assurance, articles L. 511-1 "
+        "et L. 521-4 du Code des assurances"
+    )
+    if not cab.agrement_cif:
+        return assurance
+    cif = "articles L. 541-1 et suivants du Code monétaire et financier"
+    if mentions.est_courtier(cab):
+        return (
+            "Convention de mission de conseil en assurance et en "
+            "investissements financiers, articles L. 511-1 et L. 521-4 du "
+            f"Code des assurances et {cif}"
+        )
+    return f"Convention de mission de conseil en investissements financiers, {cif}"
+
+
 def _couverture(donnees: Donnees) -> str:
     ligne = f"Remise le {formats.date_longue(donnees.date_edition)}"
     if donnees.conseiller:
@@ -535,10 +896,7 @@ def _couverture(donnees: Donnees) -> str:
         titre_html="Lettre<br /><em>de mission</em>",
         nom=donnees.client.nom,
         meta_html=f"{_t(ligne)}<br />{_t(donnees.cabinet.nom_usage)}",
-        pied=(
-            "Convention de mission de conseil en assurance, articles L. 511-1 "
-            "et L. 521-4 du Code des assurances"
-        ),
+        pied=_pied_couverture(donnees.cabinet),
     )
 
 
