@@ -45,6 +45,16 @@ def conditions_mission(
             {"conditions_mission_cif": "requises pour un cabinet CIF"},
         )
     conditions = ConditionsMissionCif.model_validate(brutes)
+    # Article L. 541-8-1 du Code monétaire et financier : un conseil
+    # indépendant ne se fait pas rémunérer par des tiers.
+    if cabinet.conseil_cif_independant is True and conditions.mode_remuneration != "honoraires":
+        raise ErreurApi(
+            "fiche_cabinet_incomplete",
+            "Un conseil indépendant n'est rémunéré que par honoraires : "
+            "les conditions de la mission sont à corriger.",
+            422,
+            {"conditions_mission_cif": "un conseil indépendant n'est rémunéré que par honoraires"},
+        )
     return lettre_mission.MissionCif(
         mode_remuneration=conditions.mode_remuneration,
         honoraires_montant=conditions.honoraires_montant,

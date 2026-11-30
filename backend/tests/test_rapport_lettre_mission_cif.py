@@ -155,3 +155,24 @@ def test_la_charte_vaut_pour_les_lm_cif(
         assert _debordements(html) == []
         with page_imprimee(html) as page:
             assert not page.evaluate(_PONCTUATION_DETACHEE)
+
+
+def test_lm_independant_refuse_commissions_et_mixte(
+    session: SessionSql, client: TestClient, utilisateur_dev: Utilisateur
+) -> None:
+    for mode in ("commissions", "mixte"):
+        _cabinet(session, **{
+            **CIF, "conseil_cif_independant": True,
+            "conditions_mission_cif": {**CONDITIONS, "mode_remuneration": mode},
+        })
+        personne = make_personne(session)
+        reponse = client.post(
+            f"/api/v1/personnes/{personne.id}/documents-reglementaires",
+            json={"type": "lettre_mission"},
+        )
+        assert reponse.status_code == 422, reponse.text
+        erreur = reponse.json()["erreur"]
+        assert erreur["code"] == "fiche_cabinet_incomplete"
+        assert erreur["details"] == {
+            "conditions_mission_cif": "un conseil indépendant n'est rémunéré que par honoraires"
+        }
