@@ -92,8 +92,11 @@ def _ligne_8_1(cabinet: Cabinet) -> list[str]:
     """
     ligne = mentions.ligne_reglementaire(mentions.depuis_cabinet(cabinet))
     segments = [ligne] if ligne else []
-    if cncef := _valeur(cabinet, "numero_cncef"):
+    identite = mentions.depuis_cabinet(cabinet)
+    if (cncef := _valeur(cabinet, "numero_cncef")) and mentions.est_courtier(identite):
         segments.append(_avec_prefixe(cncef, "CNCEF n°"))
+    if identite.agrement_cif:
+        segments.append(mentions.association_cif(identite))
     return segments
 
 
@@ -110,9 +113,16 @@ def _rcp(cabinet: Cabinet) -> list[str]:
     return segments
 
 
+def _mediation_amf() -> list[str]:
+    """Le médiateur du CIF, constant : celui de l'AMF."""
+    return [SEPARATEUR.join((mentions.MEDIATEUR_AMF[0][1], mentions.MEDIATEUR_AMF[2][1]))]
+
+
 def _mediation(cabinet: Cabinet) -> list[str]:
     # Nom, email, site (migration 0138) : l'adresse postale reste au DER, une
     # signature de mail n'a pas la place d'un bloc d'adresse.
+    if not mentions.est_courtier(mentions.depuis_cabinet(cabinet)):
+        return []
     parties = [
         valeur
         for champ in ("mediateur_nom", "mediateur_email", "mediateur_site")
@@ -131,12 +141,16 @@ def composer(cabinet: Cabinet | None) -> str:
     mentions que des mentions qui n'en sont pas."""
     if cabinet is None:
         return ""
-    if not any(_valeur(cabinet, champ) for champ in CHAMPS_DECLENCHEURS):
+    if not any(_valeur(cabinet, champ) for champ in CHAMPS_DECLENCHEURS) and not (
+        cabinet.agrement_cif and _valeur(cabinet, "numero_adherent_cif")
+    ):
         return ""
     paragraphes = [
         _ligne_8_1(cabinet),
         _rcp(cabinet),
         _mediation(cabinet),
+        # Un seul paragraphe de plus, et seulement pour un cabinet CIF.
+        _mediation_amf() if cabinet.agrement_cif else [],
     ]
     return "\n\n".join(
         SEPARATEUR.join(segments) for segments in paragraphes if segments

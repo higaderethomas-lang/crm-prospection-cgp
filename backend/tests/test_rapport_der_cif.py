@@ -98,3 +98,73 @@ def test_la_charte_vaut_pour_les_der_cif(
         assert not any(tiret in html for tiret in TIRETS_INTERDITS)
         with page_imprimee(html) as page:
             assert not page.evaluate(_PONCTUATION_DETACHEE)
+
+
+def _cabinet_cif_seul(session: SessionSql):
+    """Un cabinet CIF seul : la fiche CIF complète, rien de ce qui ne
+    concerne que le courtier d'assurance."""
+    from app.services import fiche_cabinet
+
+    cabinet = _cabinet(session, **{**CIF, "agrement_coa": False})
+    for champ in fiche_cabinet.EXIGES_COA_SEULEMENT:
+        setattr(cabinet, champ, None)
+    cabinet.numero_cncef = None
+    session.flush()
+    return cabinet
+
+
+def test_un_cif_seul_n_a_pas_a_renseigner_l_assurance(session: SessionSql) -> None:
+    from app.services import fiche_cabinet
+
+    cabinet = _cabinet_cif_seul(session)
+    assert fiche_cabinet.manquants(cabinet) == []
+    # Les exigences CIF, elles, restent dues.
+    cabinet.numero_adherent_cif = None
+    assert [m.champ for m in fiche_cabinet.manquants(cabinet)] == ["numero_adherent_cif"]
+
+
+def test_cif_et_coa_gardent_les_exigences_du_courtier(session: SessionSql) -> None:
+    from app.services import fiche_cabinet
+
+    cabinet = _cabinet(session, **{**CIF, "agrement_coa": True})
+    cabinet.categorie_courtier = None
+    cabinet.mediateur_nom = None
+    assert {"categorie_courtier", "mediateur_nom"} <= {
+        m.champ for m in fiche_cabinet.manquants(cabinet)
+    }
+
+
+def test_le_der_d_un_cif_seul_se_genere(session: SessionSql, client) -> None:
+    from tests.factories import make_personne
+
+    _cabinet_cif_seul(session)
+    personne = make_personne(session)
+    reponse = client.post(
+        f"/api/v1/personnes/{personne.id}/documents-reglementaires",
+        json={"type": "der"},
+    )
+    assert reponse.status_code == 201, reponse.text
+
+
+def test_signature_mail_cif_seul(session: SessionSql) -> None:
+    from app.services import mentions_legales
+
+    texte = mentions_legales.composer(_cabinet_cif_seul(session))
+    assert "Adhérent de CNCEF Patrimoine, association agréée" in texte
+    assert "n° CIF-4521" in texte
+    assert "Médiateur de l'AMF, Autorité des marchés financiers" in texte
+    assert "www.amf-france.org/fr/le-mediateur" in texte
+    assert "CNCEF n°" not in texte
+    assert "Médiation de l'Assurance" not in texte
+    assert "en qualité de conseiller en investissements financiers" in texte
+    assert "courtier d'assurance" not in texte
+
+
+def test_signature_mail_cif_et_coa(session: SessionSql) -> None:
+    from app.services import mentions_legales
+
+    texte = mentions_legales.composer(_cabinet(session, **{**CIF, "agrement_coa": True}))
+    assert "CNCEF n° A-778" in texte
+    assert "La Médiation de l'Assurance" in texte
+    assert "Médiateur de l'AMF" in texte
+    assert "courtier d'assurance et de conseiller en investissements financiers" in texte

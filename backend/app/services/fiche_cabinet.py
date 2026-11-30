@@ -53,6 +53,19 @@ EXIGES_CIF: tuple[tuple[str, str], ...] = (
     ("conseil_cif_independant", "Nature du conseil (indépendant ou non)"),
 )
 
+# Ce que seul le courtier d'assurance doit renseigner : un cabinet CIF sans
+# agrément COA n'a ni catégorie, ni niveau de conseil, ni médiateur de
+# l'assurance (son médiateur est celui de l'AMF, constant).
+EXIGES_COA_SEULEMENT: frozenset[str] = frozenset({
+    "categorie_courtier", "niveau_conseil",
+    "mediateur_nom", "mediateur_adresse", "mediateur_email",
+})
+
+
+def _cif_seul(cabinet: Cabinet) -> bool:
+    return bool(cabinet.agrement_cif) and not cabinet.agrement_coa
+
+
 # Les modes de rémunération d'un cabinet, dans l'ordre où le DER les
 # imprime (migration 0146). `combinaison` n'existe plus : c'était la coche
 # des deux premiers, la liste le dit mieux.
@@ -139,7 +152,8 @@ def manquants(cabinet: Cabinet) -> list[Manque]:
     manques = [
         Manque(champ, libelle)
         for champ, libelle in EXIGES
-        if not _renseigne(getattr(cabinet, champ))
+        if not (_cif_seul(cabinet) and champ in EXIGES_COA_SEULEMENT)
+        and not _renseigne(getattr(cabinet, champ))
     ]
     if cabinet.agrement_cif:
         manques += [
@@ -165,6 +179,8 @@ def manquants(cabinet: Cabinet) -> list[Manque]:
         manques.append(Manque("remuneration_precision", LIBELLE_REMUNERATION))
     # Le niveau 3 (analyse impartiale d'un nombre suffisant de contrats)
     # n'existe qu'en catégorie c.
+    if _cif_seul(cabinet):
+        return manques
     if cabinet.niveau_conseil == 3 and cabinet.categorie_courtier != "c":
         manques.append(Manque("niveau_conseil", LIBELLE_NIVEAU_3))
     if cabinet.niveau_conseil == 1 and cabinet.categorie_courtier == "c":
