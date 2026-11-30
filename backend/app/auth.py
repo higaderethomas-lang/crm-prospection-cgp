@@ -210,7 +210,34 @@ def exiger_master(utilisateur: Utilisateur) -> None:
     """Un réglage de toute la plateforme (hypothèses du bilan) : l'admin
     groupe seul, ni le responsable de réseau ni un conseiller."""
     if utilisateur.role_global != "admin_groupe":
-        raise ErreurApi("acces_interdit", "Réglage réservé au Master.", 403)
+        raise ErreurApi("acces_interdit", "Réglage réservé à l'administrateur de la plateforme.", 403)
+
+
+def peut_regler_ia(session: SessionSql, utilisateur: Utilisateur) -> bool:
+    """La clé Mistral sert toute l'installation : l'admin groupe la règle, et
+    le titulaire d'un cabinet, qui dirige l'installation d'un cabinet seul.
+    Ni le conseiller, ni l'assistante, ni le responsable conformité."""
+    if utilisateur.role_global == "admin_groupe":
+        return True
+    return (
+        session.execute(
+            sa.select(UtilisateurCabinet.cabinet_id).where(
+                UtilisateurCabinet.utilisateur_id == utilisateur.id,
+                UtilisateurCabinet.role == "titulaire",
+            )
+        ).first()
+        is not None
+    )
+
+
+def exiger_reglage_ia(session: SessionSql, utilisateur: Utilisateur) -> None:
+    """403 hors des rôles de `peut_regler_ia`."""
+    if not peut_regler_ia(session, utilisateur):
+        raise ErreurApi(
+            "acces_interdit",
+            "Réglage réservé à l'administrateur ou au titulaire du cabinet.",
+            403,
+        )
 
 
 # Raccourci d'annotation pour les routeurs : `utilisateur: UtilisateurDep`.

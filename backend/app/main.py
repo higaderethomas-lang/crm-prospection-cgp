@@ -33,6 +33,7 @@ from app.journalisation import (
 from app.routers import (
     adresses,
     agenda,
+    analyse_rdv,
     assureurs,
     auth,
     cabinet,
@@ -327,6 +328,7 @@ for routeur, etiquette in (
     (conformite_cabinet.router, "conformite-cabinet"),
     (assureurs.router, "assureurs"),
     (notifications.router, "notifications"),
+    (analyse_rdv.router, "analyse-rdv"),
 ):
     app.include_router(
         routeur, prefix="/api/v1", tags=[etiquette], dependencies=AUTHENTIFIE

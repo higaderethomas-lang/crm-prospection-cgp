@@ -250,3 +250,10 @@ export function estFichePerimee(erreur: unknown): boolean {
  * serveur nomme le champ fautif.
  *
  * `src/test/toasts-sans-hote.test.ts` empêche la rechute. */
+
+/** Le refus du serveur quand aucune clé Mistral n'est utilisable (409
+ *  `mistral_non_configure`) : le geste d'IA se dit désactivé et renvoie
+ *  vers Réglages, au lieu d'un message d'erreur. */
+export function estRefusSansCle(e: unknown): boolean {
+  return e instanceof ApiError && e.code === "mistral_non_configure";
+}

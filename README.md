@@ -34,6 +34,10 @@ la conformité du cabinet.
   assureurs du cabinet (reprise dans le DER). La lecture des pièces par IA
   (Mistral) est facultative.
 - **Google** : agenda et envoi de mails depuis la boîte du conseiller.
+- **IA (Mistral, facultative)** : analyse des rendez-vous (transcript texte,
+  PDF ou audio) qui remplit la fiche, le bilan et le KYC, et lecture des
+  pièces client déposées ; chaque valeur incertaine attend la validation du
+  conseiller. La clé se saisit dans Réglages (voir plus bas).
 
 ## Prérequis
 
@@ -103,13 +107,34 @@ simplement désactivés.
   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `GOOGLE_REDIRECT_URI` dans
   `backend/.env`. Chaque conseiller connecte ensuite sa boîte depuis Réglages.
 - **Yousign** : chaque cabinet pose sa clé d'API Yousign dans Réglages.
-- **Mistral (lecture des pièces du cabinet par IA)** : remplir
-  `MISTRAL_API_KEY` dans `backend/.env` avec une clé de la console Mistral
-  (https://console.mistral.ai). Sans clé, les pièces se déposent et se
-  saisissent à la main, et « Vérifier par IA » se dit désactivé. Le coût est
-  plafonné par cabinet et par jour (`IA_PLAFOND_JOURNALIER_EUR_HT`, 10 EUR HT
-  par défaut) ; chaque appel est journalisé (table `appel_ia`). Le casier
-  judiciaire n'est jamais envoyé à l'IA. Les tests n'appellent jamais Mistral.
+- **Mistral (IA du CRM et du KYC)** : la clé de la console Mistral
+  (https://console.mistral.ai) se saisit dans **Réglages > Clé Mistral**, par
+  l'administrateur groupe ou le titulaire du cabinet. Elle est vérifiée avant
+  d'être enregistrée, puis chiffrée en base. Repli : tant qu'aucune clé n'a été
+  saisie dans Réglages, `MISTRAL_API_KEY` de `backend/.env` sert ; une clé
+  supprimée dans Réglages coupe l'IA sans retomber sur `.env`. Ce que l'IA
+  fait :
+  - **analyse des rendez-vous** (fiche prospect, section Rendez-vous) : un
+    transcript collé, un transcript PDF (export de visio) ou l'audio du
+    rendez-vous (transcrit par Voxtral, non conservé) remplit la fiche, le
+    bilan et le KYC ; ce qui est incertain ou contredit la fiche attend la
+    confirmation du conseiller, et les bénéficiaires effectifs entendus ne
+    sont créés qu'après confirmation ;
+  - **lecture des pièces client** déposées par le conseiller ou par le client
+    via le lien de dépôt (pièce d'identité, justificatif de domicile, avis
+    d'imposition, bulletin de salaire, taxe foncière, livret de famille, Kbis,
+    statuts, liasse, relevé de placement, tableau d'amortissement) : les
+    valeurs lues deviennent des propositions à valider ou refuser. Une partie
+    se lit sans IA, par des règles locales (bande MRZ, couche texte des PDF) ;
+  - **lecture des pièces du cabinet** (conformité, « Vérifier par IA »).
+
+  Sans clé, rien ne bloque : les gestes IA se disent désactivés et renvoient
+  vers Réglages, les routes répondent 409 `mistral_non_configure`, tout se
+  saisit à la main. Le coût est plafonné par cabinet et par jour
+  (`IA_PLAFOND_JOURNALIER_EUR_HT`, 10 EUR HT par défaut), chaque appel est
+  journalisé (table `appel_ia`) et la consommation estimée se lit dans
+  Réglages. Le casier judiciaire n'est jamais envoyé à l'IA. Les tests
+  n'appellent jamais Mistral.
 - **Registre ORIAS** : à la validation d'une attestation ORIAS, le numéro est
   vérifié sur le site public orias.fr. Sans réseau, rien n'est bloqué.
 
@@ -131,7 +156,7 @@ Docker au premier démarrage.
 ## Organisation du code
 
 ```
-backend/    API FastAPI, SQLAlchemy 2, Alembic (migrations 0001 et 0002)
+backend/    API FastAPI, SQLAlchemy 2, Alembic (migrations 0001 à 0003)
   app/routers/    les routes HTTP
   app/services/   la logique métier (bilan, LCB-FT, signature, mails...)
   app/models/     les tables

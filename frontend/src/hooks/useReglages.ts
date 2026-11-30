@@ -1,8 +1,13 @@
 /**
  * Réglages personnels de l'utilisateur connecté.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  lireCleMistral,
+  lireConsommationIA,
+  poserCleMistral,
+  supprimerCleMistral,
+  testerCleMistral,
   activerEnvoisGoogle,
   couperEnvoisGoogle,
   deconnecterBoiteGoogle,
@@ -24,13 +29,68 @@ import {
 import type { ModeleMail, SignatureMail } from "@/lib/api-reglages";
 import type { ReferentielBilan } from "@/lib/bilan-revenus";
 import { CLE_REFERENTIEL_BILAN } from "@/hooks/useBilan";
+import { cleMoi } from "@/hooks/useMoi";
 
 /** Fabrique des clés de cache des réglages personnels. */
 export const clesReglages = {
   boiteGoogle: () => ["reglages", "boite-google"] as const,
   mailsRdv: () => ["reglages", "mails-rdv"] as const,
   seuilsLcbft: () => ["reglages", "seuils-lcbft"] as const,
+  mistral: () => ["reglages", "mistral"] as const,
+  consommationIA: (cabinetId: string | null) => ["reglages", "consommation-ia", cabinetId] as const,
 };
+
+/** Consommation Mistral estimée du périmètre. */
+export function useConsommationIA(cabinetId: string | null) {
+  return useQuery({
+    queryKey: clesReglages.consommationIA(cabinetId),
+    queryFn: () => lireConsommationIA(cabinetId),
+    // Changer de cabinet garde l'écran (et le sélecteur) jusqu'à la réponse.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Clé Mistral de l'installation. Poser, tester ou retirer la clé change
+ *  `ia_disponible` de `/moi` : on le relit, les gestes d'IA suivent. */
+export function useCleMistral() {
+  return useQuery({
+    queryKey: clesReglages.mistral(),
+    queryFn: lireCleMistral,
+  });
+}
+
+export function usePoserCleMistral() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: poserCleMistral,
+    onSuccess: (data) => {
+      qc.setQueryData(clesReglages.mistral(), data);
+      qc.invalidateQueries({ queryKey: cleMoi() });
+    },
+  });
+}
+
+export function useSupprimerCleMistral() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: supprimerCleMistral,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: clesReglages.mistral() });
+      qc.invalidateQueries({ queryKey: cleMoi() });
+    },
+  });
+}
+
+export function useTesterCleMistral() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: testerCleMistral,
+    onSuccess: (data) => {
+      qc.setQueryData(clesReglages.mistral(), data);
+      qc.invalidateQueries({ queryKey: cleMoi() });
+    },
+  });
+}
 
 /* Boîte d'envoi Gmail */
 

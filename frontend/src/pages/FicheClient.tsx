@@ -85,6 +85,9 @@ import {
 import { EnTeteConformite } from "@/components/crm/EnTeteConformite";
 import { listeFrancaise } from "@/lib/etat-conformite-client";
 import { DriveDocumentsSection } from "@/components/crm/DriveDocumentsSection";
+import { BandeauPropositions } from "@/components/crm/BandeauPropositions";
+import { BandeauPropositionsPieces } from "@/components/crm/BandeauPropositionsPieces";
+import { ValeurDeLAvis } from "@/components/crm/ValeurDeLAvis";
 import { LienDepotSection } from "@/components/crm/LienDepotSection";
 import { anneesAffichees, cumulPlafonds } from "@/lib/plafonds-retraite";
 import { Note } from "@/components/commun/Note";
@@ -3491,6 +3494,11 @@ export default function FicheClient() {
      (porteur en tête) quand `membres_foyer` n'est pas servi, comme le titre. */
   const membresDesOnglets = membresOrdonnes.length >= 2 ? membresOrdonnes : membresBilan;
   const ongletsDuFoyer = foyerUnifie && membresDesOnglets.length >= 2;
+  /* Les propositions à arbitrer (« Valider ») sont internes : aucun bandeau
+     en « Présentation client ». */
+  const personnesDesBandeaux = presentation ? [] : ongletsDuFoyer
+    ? membresDesOnglets.map((m) => m.personne_id)
+    : [id ?? ""];
   /* Les sections liées à une personne (rendez-vous, journal, affaires,
      questionnaires, dossier réglementaire, lien de dépôt) :
      un bloc par membre sur l'écran du foyer (`ParMembre`), la personne de
@@ -5753,6 +5761,8 @@ export default function FicheClient() {
                   pièces déposées suivent la même règle, dans une carte
                   distincte juste dessous (sources et actions différentes,
                   aucune fusion). */}
+              {personnesDesBandeaux.map((p) => <BandeauPropositions key={p} personneId={p} section="etat-civil" />)}
+              {personnesDesBandeaux.map((p) => <BandeauPropositionsPieces key={p} personneId={p} section="etat-civil" />)}
               {/* Nommée dès qu'une SECONDE carte d'état civil s'affiche en
                   dessous, foyer ou pas : « État civil » puis « Gisèle »
                   ne dirait pas laquelle est la sienne, les deux en sont. */}
@@ -5879,6 +5889,8 @@ export default function FicheClient() {
           {/* ═══ PATRIMOINE ═══ */}
           {activeSection === "bilan-patrimoine" && (
             <>
+              {personnesDesBandeaux.map((p) => <BandeauPropositions key={p} personneId={p} section="patrimoine" />)}
+              {personnesDesBandeaux.map((p) => <BandeauPropositionsPieces key={p} personneId={p} section="patrimoine" />)}
               {/* Le bilan affiché est celui d'un autre membre du
                   foyer, et cette fiche en portait un avant le rattachement.
                   Il n'est ni supprimé ni réécrit, seulement mis de côté. */}
@@ -6251,6 +6263,8 @@ export default function FicheClient() {
               les dividendes se saisissent dans Revenus. */}
           {activeSection === "bilan-patrimoine-pro" && (
             <>
+            {personnesDesBandeaux.map((p) => <BandeauPropositions key={p} personneId={p} section="patrimoine" />)}
+            {personnesDesBandeaux.map((p) => <BandeauPropositionsPieces key={p} personneId={p} section="patrimoine" />)}
 
             {/* Des sociétés sans statut qui ouvre l'étiquette : elle reste,
                 pour qu'aucune ne disparaisse de l'écran, et le dit. */}
@@ -6323,6 +6337,8 @@ export default function FicheClient() {
           {/* ═══ CHARGES ═══ (étiquette scindée de « Revenus & Charges ») */}
           {activeSection === "bilan-charges" && (
             <>
+              {personnesDesBandeaux.map((p) => <BandeauPropositions key={p} personneId={p} section="charges" />)}
+              {personnesDesBandeaux.map((p) => <BandeauPropositionsPieces key={p} personneId={p} section="charges" />)}
               {/* LES CRÉDITS COMPLETS. Ils
                   REMPLACENT les quatre anciens champs : capital emprunté,
                   taux, durée, date de déblocage, nature, assurance,
@@ -6487,6 +6503,8 @@ export default function FicheClient() {
 
           {activeSection === "bilan-revenus" && (
             <>
+              {personnesDesBandeaux.map((p) => <BandeauPropositions key={p} personneId={p} section="revenus-charges" />)}
+              {personnesDesBandeaux.map((p) => <BandeauPropositionsPieces key={p} personneId={p} section="revenus-charges" />)}
               {/* LE BLOC DES REVENUS PAR CATÉGORIE FISCALE. Il
                   REMPLACE le récapitulatif en lecture seule
                   qui se contentait de relire `revenuAnnuel` sur chaque
@@ -6508,9 +6526,11 @@ export default function FicheClient() {
           {/* ═══ FISCALITÉ ═══ */}
           {activeSection === "bilan-fiscalite" && (
             <>
+            {personnesDesBandeaux.map((p) => <BandeauPropositions key={p} personneId={p} section="fiscalite" />)}
             {/* L'arbitrage de ce que les pièces proposent vient d'abord :
                 le plafond PER se lit ensuite, en regard de la TMI, du RFR
                 et des parts, qui viennent du MÊME avis. */}
+            {personnesDesBandeaux.map((p) => <BandeauPropositionsPieces key={p} personneId={p} section="fiscalite" />)}
             {/* Une seule rubrique, la situation fiscale ET l'impôt sur le revenu. */}
             <Card className="marque-card">
               <CardHeader className="pb-2">
@@ -6562,6 +6582,7 @@ export default function FicheClient() {
                         </MentionAValider>
                       </>
                     )}
+                    <ValeurDeLAvis personneId={id!} champ="revenuImposable" actuelle={data.revenuImposable ?? ""} libelle="revenu imposable" onValider={(v) => set("revenuImposable", v)} />
                   </div>
                   {/* La TMI saisie, jamais calculée. */}
                   <div className="space-y-1.5">
@@ -6583,6 +6604,7 @@ export default function FicheClient() {
                         saisit pas la TMI de l'avis. */}
                     {/* TMI vide, l'aide dit « à valider ». */}
                     {aideTmi && <MentionAValider testId="aide-tmi" aValider={tmiSaisie === ""}>{aideTmi}</MentionAValider>}
+                    <ValeurDeLAvis personneId={id!} champ="tmi" actuelle={data.tmi ?? ""} libelle="TMI" montant={false} onValider={(v) => set("tmi", v)} />
                   </div>
                   {/* Les parts de l'état civil en
                       grisé, confirmées ou corrigées avec l'avis (garde alternée,
@@ -6605,6 +6627,7 @@ export default function FicheClient() {
                           : "D'après la situation familiale"}
                       </MentionAValider>
                     )}
+                    <ValeurDeLAvis personneId={id!} champ="nbPartsSaisi" actuelle={data.nbPartsSaisi ?? ""} libelle="nombre de parts" montant={false} onValider={(v) => set("nbPartsSaisi", v)} />
                   </div>
                   {/* Plus de pastilles sous l'impôt,
                       toujours celui du foyer fiscal (`impotRevenuAttribution` n'est
@@ -6623,6 +6646,7 @@ export default function FicheClient() {
                     </Field>
                     {/* Plus d'impôt calculé en grisé ;
                         l'impôt vient de l'avis d'imposition ou d'une saisie. */}
+                    <ValeurDeLAvis personneId={id!} champ="impotRevenu" actuelle={data.impotRevenu ?? ""} libelle="impôt sur le revenu" onValider={(v) => set("impotRevenu", v)} />
                   </div>
                 </RangeeSouple>
                 {/* Le détail de la fiscalité payée quitte ce bloc. Ici :
@@ -6727,6 +6751,7 @@ export default function FicheClient() {
                       <span className="text-sm">Impôt sur la fortune immobilière</span>
                       <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
                         <ChampMontant value={data.ifiMontant} onChange={(montant) => set("ifiMontant", montant)} placeholder="€" aria-label="Montant IFI" className="h-9 text-sm w-36" unite="€/an" />
+                        <ValeurDeLAvis personneId={id!} champ="ifiMontant" actuelle={data.ifiMontant ?? ""} libelle="IFI" onValider={(v) => set("ifiMontant", v)} />
                         <AttributionBadge onChange={(v) => set("ifiMontantAttribution", v)} deuxPersonnes={deuxPersonnes} enCouple={estMarie} options={options} cible={cible(data.ifiMontantAttribution)} />
                       </div>
                     </div>
@@ -6749,6 +6774,8 @@ export default function FicheClient() {
           {/* ═══ OBJECTIFS ═══ */}
           {activeSection === "bilan-objectifs" && (
             <>
+            {personnesDesBandeaux.map((p) => <BandeauPropositions key={p} personneId={p} section="objectifs" />)}
+            {personnesDesBandeaux.map((p) => <BandeauPropositionsPieces key={p} personneId={p} section="objectifs" />)}
             {/* 1. Les objectifs
                 du client ; 2. le patrimoine financier ; 3. les moyens
                 d'investissement ; 4. le commentaire. */}
@@ -6897,6 +6924,8 @@ export default function FicheClient() {
                   pièces), au-dessus de la conformité. La checklist du parcours
                   est retirée ; son API reste
                   servie, plus aucun écran ne la lit. */}
+              {personnesDesBandeaux.map((p) => <BandeauPropositions key={p} personneId={p} section="questionnaires" />)}
+              {personnesDesBandeaux.map((p) => <BandeauPropositionsPieces key={p} personneId={p} section="questionnaires" />)}
               {/* Le titre
                   « Conformité client » et sa marque, une fois ; puis, par
                   personne, la carte Documents (bandeau d'état et envoi en

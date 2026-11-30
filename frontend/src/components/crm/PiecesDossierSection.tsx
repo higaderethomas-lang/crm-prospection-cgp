@@ -23,16 +23,17 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
-  AlertTriangle, ExternalLink, Loader2, Paperclip, Trash2, Upload,
+  AlertTriangle, ExternalLink, Loader2, Paperclip, ScanLine, Trash2, Upload,
 } from "lucide-react";
 import { DossierDrive } from "@/components/crm/DossierDrive";
 import { ApiError } from "@/lib/api-core";
 import { amener } from "@/lib/amener";
-import { messageErreur } from "@/lib/erreurs";
+import { messageErreur, estRefusSansCle } from "@/lib/erreurs";
 import { dateCourte } from "@/lib/formats";
-import type { SectionBilan } from "@/lib/champs-bilan";
+import { LIBELLES_SECTION_BILAN, sectionProposition, type SectionBilan } from "@/lib/champs-bilan";
+import { CHAMPS_LUS_EN_GRISE } from "@/lib/valeurs-de-l-avis";
 import {
-  clesCrm, useRetyperPiece,
+  clesCrm, useAnalyserPiece, usePropositionsPieces, useRetyperPiece,
 } from "@/hooks/useCrm";
 import {
   LIBELLES_TYPE_PIECE,
@@ -50,6 +51,8 @@ import {
 } from "@/lib/api-base-client";
 import CompteRendu, { useCompteRendu } from "@/components/commun/CompteRendu";
 import { useEcritureDossier } from "@/hooks/useMoi";
+import { useModePresentation } from "@/components/commun/ModePresentation";
+import { IaDesactivee } from "@/components/commun/IaDesactivee";
 
 /* Erreurs : format unifié lib/erreurs, SAUF le type de fichier
  * refusé : le 422 porte `{"mime":...}`, et
@@ -93,6 +96,13 @@ function typeGrossier(typePiece: string): TypePiece {
     ? (typePiece as TypePiece)
     : "autre";
 }
+
+/* Le temps qu'une passe OCR de fond met à poser ses propositions. La règle
+   déterministe, elle, a déjà répondu quand le dépôt rend la main.
+   raccourci: un rafraîchissement unique et différé plutôt qu'un canal qui
+   dirait quand la passe a fini ; plafond : une passe plus lente que ce délai
+   se voit au prochain passage sur la fiche. */
+const DELAI_OCR_DE_FOND_MS = 15_000;
 
 /* Conformité. La couleur se décide sur `gravite`, JAMAIS sur le
  * texte.
@@ -210,6 +220,13 @@ function LignePiece({ piece, cle, personneId }: {
   personneId: string;
 }) {
   const { compteRendu, refus } = useCompteRendu();
+  // Une pièce déposée avant les contrôles, ou déposée par le CGP lui-même,
+  // ne s'est jamais relue. Le bouton la relance : lecture déterministe
+  // locale d'abord, IA en second.
+  const analyse = useAnalyserPiece(personneId);
+  /* La lecture d'un type qui exige l'OCR refuse sans clé Mistral (409
+     `mistral_non_configure`) : la ligne le dit et renvoie vers Réglages. */
+  const [sansCle, setSansCle] = useState(false);
   // Le portail rend le typage facultatif côté client.
   // Une pièce arrivée « Sans précision » n'est analysable par rien tant que
   // le conseiller ne l'a pas nommée : ce sélecteur est ce rattrapage.
@@ -315,6 +332,28 @@ function LignePiece({ piece, cle, personneId }: {
           >
             <ExternalLink className="h-3.5 w-3.5" />
           </Button>
+          {ecritureDossier && <Button
+            variant="ghost" size="sm" className="h-7 px-2"
+            disabled={analyse.isPending}
+            title={
+              piece.analyse_le
+                ? `Relire ${piece.nom_fichier}`
+                : `Analyser ${piece.nom_fichier}`
+            }
+            onClick={() => {
+              setSansCle(false);
+              analyse.mutate(piece.id, {
+                onError: (e) => {
+                  if (estRefusSansCle(e)) setSansCle(true);
+                  else refus(e, "Analyse impossible.");
+                },
+              });
+            }}
+          >
+            {analyse.isPending
+              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              : <ScanLine className="h-3.5 w-3.5" />}
+          </Button>}
           {ecritureDossier && <AlertDialog>
             <AlertDialogTrigger asChild>
               {/* « RETIRER », PAS « SUPPRIMER » : l'infobulle
@@ -353,12 +392,58 @@ function LignePiece({ piece, cle, personneId }: {
           </AlertDialog>}
         </div>
       </div>
+      {sansCle && <IaDesactivee quoi="Lecture de cette pièce par IA" className="pb-1 text-xs text-muted-foreground" />}
       <Verdicts piece={piece} />
     </div>
   );
 }
 
-export function PiecesDossierSection({ personneId }: {
+/**
+ * Ce que la lecture des pièces attend encore d'un arbitrage, en une ligne
+ * discrète : les propositions ne s'affichent QUE dans les sections du bilan
+ * (là où le champ se corrige), un CGP qui vient de déposer une pièce n'a
+ * aucune raison d'y penser. Le compteur ne tranche rien, il emmène. Sans
+ * `allerALaSection` (section montée hors de la fiche), il reste une
+ * information, sans bouton mort.
+ */
+function CompteurPropositions({ personneId, allerALaSection }: {
+  personneId: string;
+  allerALaSection?: (section: SectionBilan) => void;
+}) {
+  const propositionsQ = usePropositionsPieces(personneId);
+  /* Ce que l'avis propose se lit en grisé dans le champ : rien à
+     « trancher » ici. */
+  const enAttente = (propositionsQ.data?.elements ?? []).filter(
+    (p) => p.statut === "proposee" && !CHAMPS_LUS_EN_GRISE.has(p.champ),
+  );
+  if (enAttente.length === 0) return null;
+
+  const sections = [...new Set(enAttente.map((p) => sectionProposition(p.champ)))];
+  // Sous le titre du dossier, avant son contenu : porte son propre retrait
+  // pour ne laisser aucun espace vide quand il n'a rien à dire.
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-2 text-xs text-muted-foreground">
+      <span>
+        {enAttente.length === 1
+          ? "1 proposition à trancher"
+          : `${enAttente.length} propositions à trancher`}
+      </span>
+      {allerALaSection && sections.map((section) => (
+        <Button
+          key={section}
+          variant="link"
+          size="sm"
+          className="h-auto p-0 text-xs text-accent"
+          onClick={() => allerALaSection(section)}
+        >
+          {LIBELLES_SECTION_BILAN[section]}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+export function PiecesDossierSection({ personneId, allerALaSection }: {
   personneId: string;
   /** Renvoi vers la section du bilan où la proposition s'arbitre.
    *  Fourni par la fiche, qui seule sait changer de section. */
@@ -381,6 +466,7 @@ export function PiecesDossierSection({ personneId }: {
   const typesPieceDepot = useTypesPieceDepot();
   // Déposer est une écriture du dossier.
   const ecritureDossier = useEcritureDossier();
+  const presentation = useModePresentation();
 
   const requeteListe = useQuery({
     queryKey: cle,
@@ -401,12 +487,26 @@ export function PiecesDossierSection({ personneId }: {
       setFichier(null);
       if (inputRef.current) inputRef.current.value = "";
       qc.invalidateQueries({ queryKey: cle });
+      /* Le dépôt ANALYSE : ce qu'il a lu est déjà en base quand cette
+         réponse arrive, propositions comprises. Sans cette invalidation, le
+         compteur « à trancher » resterait celui d'avant. */
+      qc.invalidateQueries({
+        queryKey: clesCrm.propositionsPieces(personneId),
+      });
       /* L'état civil rempli par la BANDE
          est écrit dans le bilan, pas proposé : sans cette invalidation, la
          case reste vide à l'écran alors qu'elle est remplie en base.
          Toutes les fiches : l'écran d'un foyer montre celle du porteur, pas
          forcément celle de la personne du dépôt. */
       qc.invalidateQueries({ queryKey: ["fiche-patrimoniale"] });
+      /* La passe OCR de fond pose ses propositions plus tard : une relecture
+         unique et différée. */
+      window.setTimeout(() => {
+        qc.invalidateQueries({ queryKey: cle });
+        qc.invalidateQueries({
+          queryKey: clesCrm.propositionsPieces(personneId),
+        });
+      }, DELAI_OCR_DE_FOND_MS);
     },
     onError: (e) =>
       estTypeRefuse(e)
@@ -438,6 +538,14 @@ export function PiecesDossierSection({ personneId }: {
     <DossierDrive
       titre="Pièces du dossier client"
       nombre={requeteListe.isSuccess ? elements.length : undefined}
+      /* Le Drive se montre en « Présentation client » ; les propositions de
+         la lecture des pièces sont un arbitrage interne. */
+      enTete={presentation ? undefined : (
+        <CompteurPropositions
+          personneId={personneId}
+          allerALaSection={allerALaSection}
+        />
+      )}
     >
         {requeteListe.isLoading && (
           <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">

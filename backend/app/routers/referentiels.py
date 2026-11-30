@@ -4,7 +4,7 @@ pièces du dépôt, vocabulaire du bilan et du LCB-FT."""
 import sqlalchemy as sa
 from fastapi import APIRouter
 
-from app.auth import UtilisateurDep, cabinets_visibles, ecrit_les_dossiers
+from app.auth import UtilisateurDep, cabinets_visibles, ecrit_les_dossiers, peut_regler_ia
 from app.db import SessionDep
 from app.models.organisation import Cabinet, Reseau, Utilisateur, UtilisateurCabinet
 from app.schemas.referentiels import (
@@ -32,6 +32,7 @@ from app.services.personnes import (
     niveau_d_ecriture,
     perimetre_d_ecriture,
 )
+from app.services import mistral_ocr
 from app.services.pieces_depot import PIECES
 from app.services.reglages_personnels import photo_du_cgp
 
@@ -61,6 +62,8 @@ def moi(session: SessionDep, utilisateur: UtilisateurDep) -> Moi:
         ).first()
         is not None
     )
+    moi.ia_disponible = mistral_ocr.configure()
+    moi.peut_regler_ia = peut_regler_ia(session, utilisateur)
     return moi
 
 

@@ -9,6 +9,10 @@ from app.models.activite import (
     EstimationBusiness,
     Potentiel,
 )
+from app.models.analyse_rdv import (
+    AnalyseRdv,
+    PropositionTranscript,
+)
 from app.models.compte_signature import (
     CompteSignature,
     EvenementWebhookSignature,
@@ -39,6 +43,7 @@ from app.models.crm import (
 )
 from app.models.depot import (
     LienDepot,
+    PropositionExtraction,
     SoumissionDepot,
 )
 from app.models.emails import (
@@ -78,6 +83,7 @@ __all__ = [
     "PieceCabinet",
     "EstimationBusiness",
     "Assureur",
+    "AnalyseRdv",
     "AppelIA",
     "AppelLead",
     "BeneficiaireEffectif",
@@ -108,6 +114,8 @@ __all__ = [
     "ParametrePlateforme",
     "Personne",
     "PieceDossier",
+    "PropositionExtraction",
+    "PropositionTranscript",
     "QuestionnaireEnvoi",
     "RendezVous",
     "Reseau",

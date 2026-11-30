@@ -5,12 +5,14 @@
  *
  * Lecture seule : « Charger » / « Remplacer » appellent `onCharger`, que
  * l'écran hôte branche sur le dépôt. « Vérifier par IA » relit l'évaluation :
- * la lecture par IA se fait au dépôt de la pièce. Sans clé Mistral côté
- * serveur (`ia_disponible` faux), le geste se dit désactivé et les pièces se
+ * la lecture par IA se fait au dépôt de la pièce. Sans clé Mistral (ni dans
+ * Réglages, ni en repli dans le `.env` du serveur ; `ia_disponible` faux),
+ * le geste se dit désactivé, renvoie vers Réglages, et les pièces se
  * saisissent à la main.
  */
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LIEN_REGLAGES_IA } from "@/lib/chemins";
 import { Bot, Loader2, ShieldCheck, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -91,7 +93,9 @@ export default function MaConformite({ cabinetId, peutEcrire, utilisateurId, onC
       <CardContent className="space-y-6">
         {!data.ia_disponible && (
           <p role="note" className="text-xs text-muted-foreground">
-            Lecture des pièces par IA désactivée (aucune clé Mistral) : chaque pièce déposée se saisit à la main avant validation.
+            Lecture des pièces par IA désactivée (aucune clé Mistral) : chaque pièce déposée se saisit à la main avant validation.{" "}
+            {/* Un lien simple : la checklist se monte aussi hors du routeur. */}
+            <a href={LIEN_REGLAGES_IA} className="underline">Poser la clé dans Réglages</a>.
           </p>
         )}
         {data.verdict === "a_declarer" && (
@@ -119,7 +123,7 @@ export default function MaConformite({ cabinetId, peutEcrire, utilisateurId, onC
                 variant="outline"
                 className="gap-1.5"
                 disabled={isFetching || !data.ia_disponible}
-                title={data.ia_disponible ? undefined : "Lecture par IA désactivée : aucune clé Mistral n'est configurée sur le serveur."}
+                title={data.ia_disponible ? undefined : "Lecture par IA désactivée : aucune clé Mistral. Elle se pose dans Réglages."}
                 onClick={relancer}
               >
                 <Bot className="h-3.5 w-3.5" aria-hidden="true" />

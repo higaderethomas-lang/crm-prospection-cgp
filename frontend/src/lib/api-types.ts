@@ -1058,11 +1058,56 @@ export const LIBELLES_DOCUMENT_CONFORMITE: Record<TypeDocumentConformite, string
    résumé au compte rendu du rendez-vous et alimente le portrait
    « Connaissance client ». Le front ne fait que déposer, puis recharger. */
 
+export type CertitudeAnalyse = "affirme" | "approximatif" | "suppose";
+
+export const LIBELLES_CERTITUDE: Record<CertitudeAnalyse, string> = {
+  affirme: "Affirmé",
+  approximatif: "Approximatif",
+  suppose: "Supposé",
+};
+
+/** `champ` : clé de FicheData en dot-path (« personne1.profession »,
+ *  « impotRevenu », « q1Risque »). Libellés français : lib/champs-bilan.ts. */
+export interface ChampAnalyse {
+  champ: string;
+  valeur: string;
+  certitude: CertitudeAnalyse;
+  /** Nulle quand le modèle n'a pas de citation exploitable : l'italique
+   *  ne s'affiche que si elle est présente. */
+  citation: string | null;
+}
+
+export interface PropositionAnalyse extends ChampAnalyse {
+  proposition_id: string;
+}
+
+export interface ConflitAnalyse {
+  proposition_id: string;
+  champ: string;
+  valeur_actuelle: string | null;
+  valeur_proposee: string;
+  certitude: CertitudeAnalyse;
+  citation: string | null;
+}
+
+export interface AnalyseRendezVousReponse {
+  analyse_id: string;
+  resume: string;
+  connaissance_client: string;
+  champs_appliques: ChampAnalyse[];
+  a_confirmer: PropositionAnalyse[];
+  conflits: ConflitAnalyse[];
+  patrimoine_ajoute: number;
+  /** Voies audio et PDF : le texte que le serveur a transcrit (audio) ou
+   *  extrait (couche texte du PDF). Absent en voie texte, où le front l'a
+   *  déjà. */
+  transcript?: string;
+}
 
 /* GET /personnes/{id}/propositions-extraction : les champs extraits
    d'une pièce déposée, que le CGP accepte un à un. */
 
-type StatutPropositionExtraction = "proposee" | "acceptee" | "refusee";
+export type StatutPropositionExtraction = "proposee" | "acceptee" | "refusee";
 
 export interface PropositionExtraction {
   id: string;
@@ -1080,7 +1125,26 @@ export interface PropositionExtraction {
 
 /* GET /personnes/{id}/propositions-transcript */
 
+export type StatutPropositionTranscript = "a_confirmer" | "conflit";
+
+export interface PropositionTranscript {
+  id: string;
+  champ: string;
+  valeur: string;
+  /** Renseignée quand statut = conflit (valeur déjà saisie dans le bilan). */
+  valeur_actuelle: string | null;
+  /** Nulle quand le modèle n'a pas de citation exploitable. */
+  citation: string | null;
+  /** Le serveur sert toujours une certitude (défaut « supposé ») ; nulle
+   *  tolérée, le bandeau garde une garde de rendu. */
+  certitude: CertitudeAnalyse | null;
+  statut: StatutPropositionTranscript;
+  date_rdv: string;
+}
+
 /* POST /propositions-transcript/{id} */
+
+export type ActionPropositionTranscript = "adopter" | "ecarter" | "confirmer";
 
 /* KPIs prospection (onglet KPIs) */
 

@@ -169,7 +169,7 @@ def test_moi_sert_la_capacite_d_ecriture(client: TestClient, equipe: dict) -> No
 #: Les modules dont le routeur porte la garde. En retirer un rend ce test
 #: rouge : c'est la vérification « en cassant » de la garde de routeur.
 ROUTEURS_GARDES = {
-    "conformite_etapes", "depot", "enveloppes_signature", "fiche_patrimoniale",
+    "analyse_rdv", "conformite_etapes", "depot", "enveloppes_signature", "fiche_patrimoniale",
     "fiche_personne", "leads", "mails", "potentiels", "prospects", "reglementaire",
     "relance_apres_rdv", "relance_proposee", "suivi_signatures",
 }

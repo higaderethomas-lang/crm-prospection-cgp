@@ -7,7 +7,7 @@ from app.config import reglages
 from app.models.crm import Opportunite, Personne
 from app.seed_demo import (
     EMAIL_DEMO, ENVELOPPES, ID_CABINET, ID_UTILISATEUR, LEADS, MOT_DE_PASSE_DEMO, PROSPECTS,
-    SOCIETES, semer,
+    SOCIETES, _id, semer,
 )
 
 
@@ -19,10 +19,11 @@ def test_seed_idempotent_et_compte_demo_connectable(
     second = semer(session)
     assert premier == {
         "leads": len(LEADS), "prospects": len(PROSPECTS), "societes": len(SOCIETES),
-        "pieces_cabinet": 4, "enveloppes": len(ENVELOPPES),
+        "pieces_cabinet": 4, "enveloppes": len(ENVELOPPES), "analyses_rdv": 1,
     }
     assert second == {
         "leads": 0, "prospects": 0, "societes": 0, "pieces_cabinet": 0, "enveloppes": 0,
+        "analyses_rdv": 0,
     }
     # Chaque étape du pipe a au moins un dossier, et un dossier est signé.
     etapes = {
@@ -70,3 +71,22 @@ def test_seed_suivi_des_signatures(session: SessionSql, monkeypatch, tmp_path) -
     assert all(e["enveloppe_id"] is not None for e in en_cours["elements"])
     signees = suivi_des_signatures(session, demo, vue="signees")
     assert signees["total"] >= 1
+
+
+def test_seed_analyse_rdv_en_attente(
+    session: SessionSql, client_anonyme: TestClient, monkeypatch, tmp_path
+) -> None:
+    """L'analyse de démonstration laisse au conseiller une valeur à confirmer
+    et un conflit avec le bilan, sans aucun appel à l'IA."""
+    monkeypatch.setattr(reglages, "stockage_dossier", str(tmp_path / "fichiers"))
+    semer(session)
+    session.flush()
+    from tests.conftest import signer_jeton
+
+    reponse = client_anonyme.get(
+        f"/api/v1/personnes/{_id(50)}/propositions-transcript",
+        headers={"Authorization": f"Bearer {signer_jeton(ID_UTILISATEUR)}"},
+    )
+    assert reponse.status_code == 200, reponse.text
+    statuts = sorted(e["statut"] for e in reponse.json()["elements"])
+    assert statuts == ["a_confirmer", "conflit"]

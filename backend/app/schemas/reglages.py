@@ -2,8 +2,8 @@
 
 import re
 import uuid
-from datetime import datetime
-from typing import Annotated
+from datetime import date, datetime
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
@@ -14,6 +14,89 @@ from app.services.templates_mails import (
     LONGUEUR_OBJET_MAX,
     LONGUEUR_SIGNATURE_MAX,
 )
+
+
+# --- Clé Mistral --------------------------------------------------------------
+
+# `SansOctetNul` sur l'alias d'ENTRÉE : l'octet nul se refuse au schéma, qui
+# nomme le champ fautif.
+CleApi = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
+    SansOctetNul,
+]
+
+
+class EtatCleMistral(BaseModel):
+    etat: Literal["aucune", "active", "erreur"]
+    suffixe: str | None
+    pose_le: datetime | None
+    erreur_le: datetime | None
+    # Aucune ligne en base et une clé dans `backend/.env` : c'est elle qui
+    # sert (repli). Une ligne vidée coupe Mistral, sans repli.
+    repli_env: bool = False
+
+
+class PoserCleMistralCorps(BaseModel):
+    cle_api: CleApi
+
+
+# --- Consommation Mistral ---------------------------------------------------
+
+
+class AgregatConsommationIA(BaseModel):
+    appels: int
+    jetons_entree: int
+    jetons_sortie: int
+    pages: int
+    secondes_audio: float
+    cout_eur_ht: float
+
+
+class PeriodesConsommationIA(BaseModel):
+    aujourd_hui: AgregatConsommationIA
+    sept_jours: AgregatConsommationIA
+    mois_en_cours: AgregatConsommationIA
+    mois_precedent: AgregatConsommationIA
+
+
+class UsageConsommationIA(AgregatConsommationIA):
+    usage: str
+    libelle: str
+
+
+class ConseillerConsommationIA(AgregatConsommationIA):
+    utilisateur_id: uuid.UUID | None
+    prenom: str | None
+    nom: str | None
+
+
+class JourConsommationIA(BaseModel):
+    jour: date
+    appels: int
+    cout_eur_ht: float
+
+
+class CabinetConsommationIA(BaseModel):
+    id: uuid.UUID
+    nom: str
+
+
+class ConsommationIA(BaseModel):
+    cabinet_id: uuid.UUID | None
+    # « personnelle » : les seuls appels du lecteur, `par_conseiller` vide.
+    vue: Literal["cabinet", "personnelle"]
+    cabinets: list[CabinetConsommationIA]
+    jour: date
+    periodes: PeriodesConsommationIA
+    par_usage: list[UsageConsommationIA]
+    par_conseiller: list[ConseillerConsommationIA]
+    par_jour: list[JourConsommationIA]
+    jours_ecoules: int
+    jours_du_mois: int
+    projection_mois_eur_ht: float
+    plafond_journalier_eur_ht: float
+    tarifs_du: date
 
 
 # --- Mails de rendez-vous : signature et modèles ----------------------------

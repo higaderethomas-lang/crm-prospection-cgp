@@ -1,7 +1,7 @@
 /**
  * Réglages personnels de l'utilisateur connecté : mot de passe, compte de
- * signature électronique (Yousign), boîte d'envoi Gmail (connexion Google),
- * signature et modèles de mails. L'onglet « Cabinet » porte les réglages qui
+ * signature électronique (Yousign), clé Mistral et consommation de l'IA,
+ * boîte d'envoi Gmail (connexion Google), signature et modèles de mails. L'onglet « Cabinet » porte les réglages qui
  * engagent le cabinet entier (seuils LCB-FT, hypothèses du bilan).
  *
  * L'ONGLET VIT DANS L'URL (`?section=`), la rubrique aussi (`?rubrique=`). Le
@@ -26,10 +26,12 @@ import { RailReglages, type EntreeRail } from "@/components/reglages/RailReglage
 import { CarteSeuilsLcbft } from "@/components/reglages/CarteSeuilsLcbft";
 import { CarteParametresBilan, CarteParametresPlateforme } from "@/components/reglages/CarteParametresBilan";
 import { BoutonDeconnexion, CarteMotDePasse } from "@/components/reglages/CarteCompte";
+import { CarteCleMistral } from "@/components/reglages/CarteCleMistral";
+import { CarteConsommationMistral } from "@/components/reglages/CarteConsommationMistral";
 import { ApiError } from "@/lib/api";
 import { demarrerConnexionGoogle } from "@/lib/api-reglages";
 import { messageErreur } from "@/lib/erreurs";
-import { useEstAdminGroupe } from "@/hooks/useMoi";
+import { useEstAdminGroupe, useMoi } from "@/hooks/useMoi";
 import {
   useActiverEnvoisGoogle, useCouperEnvoisGoogle, useDeconnecterBoiteGoogle,
   useStatutBoiteGoogle,
@@ -66,6 +68,9 @@ const RUBRIQUES: Record<Section, { titre: string; entrees: EntreeRail[] }> = {
     entrees: [
       { id: "mot-de-passe", libelle: "Mot de passe" },
       { id: "signature-electronique", libelle: "Signature électronique" },
+      /* La clé Mistral (administrateur et titulaire d'un cabinet) et la
+         consommation de l'IA (tout utilisateur, sur son périmètre). */
+      { id: "cles-api", libelle: "Clés API" },
     ],
   },
   mails: {
@@ -325,6 +330,11 @@ function sectionDemandee(params: URLSearchParams): Section {
 export default function Reglages() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { estAdmin } = useEstAdminGroupe();
+  /* Le droit de régler la clé Mistral, servi par `/moi` : la carte attend
+     de le connaître. Champ absent (back pas encore à jour) : la carte se
+     montre et se tait d'elle-même sur un 403. */
+  const moiQ = useMoi();
+  const peutReglerIa = moiQ.data !== undefined && moiQ.data.peut_regler_ia !== false;
 
   /* L'ONGLET COURANT EST UN ÉTAT, l'URL n'est qu'une façon d'y entrer.
      Le déduire de l'URL à chaque rendu paraît plus simple et ne l'est
@@ -431,6 +441,12 @@ export default function Reglages() {
               {/* Compte Yousign du CABINET : visible de tout membre, modifiable par le
                   titulaire seul ; la carte le dit elle-même. */}
               {courante === "signature-electronique" && <CarteCompteYousign />}
+              {courante === "cles-api" && (
+                <div className="space-y-6">
+                  {peutReglerIa && <CarteCleMistral />}
+                  <CarteConsommationMistral />
+                </div>
+              )}
             </div>
           </div>
         </TabsContent>

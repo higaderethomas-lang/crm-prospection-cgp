@@ -76,4 +76,11 @@ export function useEcritureDossier(peutEcrire?: boolean): boolean {
   return peutEcrire ?? duDossier ?? capacite;
 }
 
-
+/**
+ * L'IA (Mistral) est-elle utilisable ? `ia_disponible` de `/moi`, tel que le
+ * cache le porte. Vrai tant que rien n'est su, ou si le serveur ne sert pas
+ * le champ : le geste part, et le 409 `mistral_non_configure` fait foi.
+ */
+export function useIaDisponible(): boolean {
+  return useMoiEnCache()?.ia_disponible !== false;
+}

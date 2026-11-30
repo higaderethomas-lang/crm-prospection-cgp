@@ -60,6 +60,9 @@ beforeEach(() => {
   // Non-Master par défaut, et laissé EN ATTENTE : une carte réservée à un
   // rôle ne monte pas tant que le rôle n'est pas connu.
   vi.spyOn(apiMoi, "moi").mockReturnValue(new Promise(() => {}));
+  // Les cartes de la rubrique « Clés API » : en attente, comme les autres.
+  vi.spyOn(api, "lireCleMistral").mockReturnValue(new Promise(() => {}));
+  vi.spyOn(api, "lireConsommationIA").mockReturnValue(new Promise(() => {}));
 });
 
 describe("Reglages, rail des rubriques", () => {
@@ -68,7 +71,7 @@ describe("Reglages, rail des rubriques", () => {
     const rail = screen.getByRole("navigation", { name: "Rubriques des réglages" });
     expect(within(rail).getByText("Mon compte")).toBeInTheDocument();
     expect(within(rail).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Mot de passe", "Signature électronique",
+      "Mot de passe", "Signature électronique", "Clés API",
     ]);
   });
 
@@ -195,5 +198,29 @@ describe("Reglages, rail des rubriques", () => {
     renderPage("/reglages?section=mails&rubrique=modeles");
     expect(await screen.findByRole("heading", { name: "Modèles de mails" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Signature de mail" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Reglages, rubrique « Clés API »", () => {
+  const moiDe = (champs: Partial<apiMoi.Moi>): apiMoi.Moi => ({
+    id: "u1", email: "conseiller@exemple.fr", nom: "Martin", prenom: "Claire",
+    role_global: null, ...champs,
+  });
+
+  it("qui peut régler l'IA voit la clé Mistral et la consommation", async () => {
+    vi.spyOn(apiMoi, "moi").mockResolvedValue(moiDe({ peut_regler_ia: true }));
+    renderPage("/reglages?section=compte&rubrique=cles-api");
+    expect((await screen.findAllByText("Clé API Mistral")).length).toBeGreaterThan(0);
+    expect(api.lireCleMistral).toHaveBeenCalled();
+    expect(api.lireConsommationIA).toHaveBeenCalled();
+  });
+
+  it("sans le droit : la consommation seule, la carte de la clé absente", async () => {
+    vi.spyOn(apiMoi, "moi").mockResolvedValue(moiDe({ peut_regler_ia: false }));
+    renderPage("/reglages?section=compte&rubrique=cles-api");
+    await waitFor(() => expect(api.lireConsommationIA).toHaveBeenCalled());
+    await waitFor(() => expect(apiMoi.moi).toHaveBeenCalled());
+    expect(screen.queryByText("Clé API Mistral")).not.toBeInTheDocument();
+    expect(api.lireCleMistral).not.toHaveBeenCalled();
   });
 });

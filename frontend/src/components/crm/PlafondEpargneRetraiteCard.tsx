@@ -38,6 +38,7 @@ import ChampMontant from "@/components/commun/ChampMontant";
 import { ValeurProposee } from "@/components/commun/ValeurProposee";
 import { montantEnNombre } from "@/lib/formats";
 import { anneeQuiExpire, anneesAffichees, cumulPlafonds, plafondDeLAnnee, type PlafondsParAnnee } from "@/lib/plafonds-retraite";
+import { usePropositionsExtraction } from "@/hooks/useCrm";
 import type { PropositionExtraction } from "@/lib/api-types";
 
 const CHAMP_PLAFOND = "plafond_epargne_retraite";
@@ -109,6 +110,14 @@ export function plafondDuDernierAvis(
 function plafondEnNombre(valeur: string): number | null {
   const nombre = Number(valeur.replace(/\s/g, "").replace(",", "."));
   return Number.isNaN(nombre) ? null : nombre;
+}
+
+/** « 6 240 € » : un plafond se lit à l'euro près, jamais en « 6K€ ».
+ *  La valeur arrive en texte de l'avis d'imposition : ce qui ne se relit pas
+ *  comme un nombre repart tel quel, on n'abîme pas ce qu'on n'a pas compris. */
+function plafondLisible(valeur: string): string {
+  const nombre = plafondEnNombre(valeur);
+  return nombre === null ? valeur : euros(nombre);
 }
 
 
@@ -247,7 +256,7 @@ function TableauPlafonds({ rangees, aujourdhui, mutualisation }: { rangees: Rang
 }
 
 export function PlafondEpargneRetraiteCard({
-  personneId: _personneId, plafonds, surPlafonds, plafonds2, surPlafonds2, aujourdhui,
+  personneId, plafonds, surPlafonds, plafonds2, surPlafonds2, aujourdhui,
   nom1 = "Déclarant 1", nom2 = "Déclarant 2", secondEnPremier = false, mutualisation = false,
 }: {
   /** Couple soumis à imposition commune, la ligne « Total foyer ». */
@@ -266,10 +275,10 @@ export function PlafondEpargneRetraiteCard({
   plafonds2?: PlafondsParAnnee;
   surPlafonds2?: (plafonds: PlafondsParAnnee) => void;
 }) {
-  /* La lecture automatique des avis d'imposition n'est pas dans ce
-     périmètre : aucune proposition n'arrive, le plafond se saisit à la main. */
-  const lectures: PropositionExtraction[] = [];
-  const plafond = plafondDuDernierAvis(lectures);
+  /* Le plafond lu sur le dernier avis d'imposition déposé ; sans lecture
+     (pas d'avis, ou IA désactivée), le plafond se saisit à la main. */
+  const propositionsQ = usePropositionsExtraction(personneId);
+  const plafond = plafondDuDernierAvis(propositionsQ.data?.elements ?? []);
   const proposees = plafond ? proposerPlafondsDeLAvis(plafond) : null;
   const proposition1 = proposees?.declarant1 ?? null;
   const proposition2 = proposees?.declarant2 ?? null;
@@ -299,9 +308,26 @@ export function PlafondEpargneRetraiteCard({
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="text-sm text-muted-foreground">
-          Saisissez le plafond de chaque année, tel qu'il figure sur l'avis d'imposition.
-        </p>
+        {plafond === null ? (
+          <p className="text-sm text-muted-foreground">
+            Aucun avis d'imposition analysé : saisissez le plafond de chaque année, tel qu'il
+            figure sur l'avis.
+          </p>
+        ) : (
+          <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+            <span className="text-xs text-muted-foreground">Plafond de l'avis</span>
+            <span>
+              {plafond.declarant2 && <span className="mr-1 text-xs text-muted-foreground">Déclarant 1</span>}
+              <span className="font-semibold tabular-nums">{plafondLisible(plafond.declarant1)}</span>
+            </span>
+            {plafond.declarant2 && (
+              <span>
+                <span className="mr-1 text-xs text-muted-foreground">Déclarant 2</span>
+                <span className="font-semibold tabular-nums">{plafondLisible(plafond.declarant2)}</span>
+              </span>
+            )}
+          </p>
+        )}
         {surPlafonds && (
           <TableauPlafonds
             aujourdhui={aujourdhui} mutualisation={mutualisation}

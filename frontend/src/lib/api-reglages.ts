@@ -1,9 +1,90 @@
 /**
  * Client API des réglages personnels : boîte Google, signature
- * et modèles de mails, seuils LCB-FT, hypothèses du bilan.
+ * et modèles de mails, seuils LCB-FT, hypothèses du bilan, clé Mistral et
+ * consommation de l'IA.
  */
 import { requete } from "@/lib/api";
 import type { ReferentielBilan } from "@/lib/bilan-revenus";
+
+/** Clé Mistral de l'installation : la posent l'administrateur et le
+ *  titulaire d'un cabinet. Jamais la clé en clair au-delà du suffixe rendu
+ *  par le serveur. */
+export interface EtatCleMistral {
+  etat: "aucune" | "active" | "erreur";
+  suffixe: string | null;
+  pose_le: string | null;
+  erreur_le: string | null;
+  /** Aucune clé posée ici, mais `MISTRAL_API_KEY` du serveur sert de repli :
+   *  l'IA marche sans clé saisie. Optionnel : absent d'un back pas encore à
+   *  jour, rien ne se dit. */
+  repli_env?: boolean;
+}
+
+export function lireCleMistral(): Promise<EtatCleMistral> {
+  return requete<EtatCleMistral>("/reglages/mistral");
+}
+
+export function poserCleMistral(cleApi: string): Promise<EtatCleMistral> {
+  return requete<EtatCleMistral>("/reglages/mistral", {
+    method: "PUT",
+    body: JSON.stringify({ cle_api: cleApi }),
+  });
+}
+
+export function supprimerCleMistral(): Promise<void> {
+  return requete<void>("/reglages/mistral", { method: "DELETE" });
+}
+
+export function testerCleMistral(): Promise<EtatCleMistral> {
+  return requete<EtatCleMistral>("/reglages/mistral/test", { method: "POST" });
+}
+
+/** Valeur en clair. Jamais mise en cache (ni TanStack Query, ni stockage) :
+ *  elle ne vit que dans l'état local de la carte, le temps que l'œil est
+ *  ouvert. */
+export function revelerCleMistral(): Promise<{ cle_api: string }> {
+  return requete<{ cle_api: string }>("/reglages/mistral/valeur");
+}
+
+/** Consommation Mistral estimée. */
+export interface AgregatConsommationIA {
+  appels: number;
+  jetons_entree: number;
+  jetons_sortie: number;
+  pages: number;
+  secondes_audio: number;
+  cout_eur_ht: number;
+}
+
+export interface ConsommationIA {
+  cabinet_id: string | null;
+  /** « personnelle » : les seuls appels du lecteur, `par_conseiller` vide ;
+   *  « cabinet » : l'administrateur, ou le titulaire du cabinet lu. */
+  vue: "cabinet" | "personnelle";
+  cabinets: { id: string; nom: string }[];
+  jour: string;
+  periodes: {
+    aujourd_hui: AgregatConsommationIA;
+    sept_jours: AgregatConsommationIA;
+    mois_en_cours: AgregatConsommationIA;
+    mois_precedent: AgregatConsommationIA;
+  };
+  par_usage: (AgregatConsommationIA & { usage: string; libelle: string })[];
+  par_conseiller: (AgregatConsommationIA & {
+    utilisateur_id: string | null; prenom: string | null; nom: string | null;
+  })[];
+  par_jour: { jour: string; appels: number; cout_eur_ht: number }[];
+  jours_ecoules: number;
+  jours_du_mois: number;
+  projection_mois_eur_ht: number;
+  plafond_journalier_eur_ht: number;
+  tarifs_du: string;
+}
+
+export function lireConsommationIA(cabinetId: string | null): Promise<ConsommationIA> {
+  const filtre = cabinetId ? `?cabinet_id=${encodeURIComponent(cabinetId)}` : "";
+  return requete<ConsommationIA>(`/reglages/ia/consommation${filtre}`);
+}
 
 export interface StatutBoiteGoogle {
   connectee: boolean;

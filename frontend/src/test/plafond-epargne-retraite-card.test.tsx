@@ -3,12 +3,13 @@
  * puis affiché nulle part, il ne servirait à rien.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import {
   PlafondEpargneRetraiteCard, plafondDuDernierAvis, proposerPlafondsDeLAvis,
 } from "@/components/crm/PlafondEpargneRetraiteCard";
+import * as api from "@/lib/api";
 import type { PropositionExtraction } from "@/lib/api-types";
 
 function renderAvecQuery(ui: React.ReactElement) {
@@ -87,7 +88,52 @@ describe("plafondDuDernierAvis", () => {
   });
 });
 
+describe("PlafondEpargneRetraiteCard", () => {
+  it("affiche les deux plafonds du couple et la source", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({
+      elements: AVIS_2024,
+    });
+    renderAvecQuery(<PlafondEpargneRetraiteCard personneId="p1" />);
+
+    expect(await screen.findByText(/6\s?240\s€/)).toBeInTheDocument();
+    expect(screen.getByText(/4\s?125\s€/)).toBeInTheDocument();
+    expect(screen.getByText("Déclarant 1")).toBeInTheDocument();
+    expect(screen.getByText("Déclarant 2")).toBeInTheDocument();
+    // La source passe en infobulle sur l'icône du titre.
+    expect(
+      screen.getByLabelText(/Avis 2024, établi le/),
+    ).toBeInTheDocument();
+  });
+
+  it("célibataire : un seul montant, sans libellé de déclarant", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({
+      elements: [proposition(), AVIS_2024[2]],
+    });
+    renderAvecQuery(<PlafondEpargneRetraiteCard personneId="p1" />);
+
+    expect(await screen.findByText(/6\s?240\s€/)).toBeInTheDocument();
+    expect(screen.queryByText("Déclarant 1")).not.toBeInTheDocument();
+  });
+
+  it("aucun avis analysé : état vide sobre, la carte reste et dit quoi faire", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({ elements: [] });
+    renderAvecQuery(<PlafondEpargneRetraiteCard personneId="p1" />);
+
+    await waitFor(() =>
+      expect(api.listerPropositionsExtraction).toHaveBeenCalledWith("p1"),
+    );
+    expect(
+      screen.getByText("Plafond d'épargne retraite disponible"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Aucun avis d'imposition analysé/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("le plafond de l'avis proposé année par année, par déclarant", () => {
+  const plafondsVides = {};
+  const aujourdhui = new Date("2026-03-01");
 
   it("le détail de l'avis, chaque montant dans la case de son année, PAR déclarant, jamais cumulé ; rien de nul", () => {
     expect(proposerPlafondsDeLAvis(plafondDuDernierAvis(AVIS_2024_DETAILLE)!)).toEqual({
@@ -105,6 +151,76 @@ describe("le plafond de l'avis proposé année par année, par déclarant", () =
     expect(plafondDuDernierAvis([proposition(), { ...DETAIL_1, valeur: "illisible" }])?.detail1).toBeNull();
   });
 
+  it("ne cumule plus les deux plafonds du couple (enveloppe personnelle)", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({ elements: AVIS_2024 });
+    renderAvecQuery(<PlafondEpargneRetraiteCard personneId="p1" />);
+    await screen.findByText(/6\s?240\s€/);
+    expect(screen.queryByText("Cumul du foyer")).not.toBeInTheDocument();
+    expect(screen.queryByText(/10\s?365/)).not.toBeInTheDocument();
+  });
+
+  it("célibataire, case vide : propose en grisé, Valider l'écrit dans l'année", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({
+      elements: [proposition(), AVIS_2024[2], { ...DETAIL_1, valeur: '{"2025": "6240"}' }],
+    });
+    const surPlafonds = vi.fn();
+    renderAvecQuery(
+      <PlafondEpargneRetraiteCard
+        personneId="p1" plafonds={plafondsVides} surPlafonds={surPlafonds} aujourdhui={aujourdhui}
+      />,
+    );
+    expect(await screen.findByTestId("valeur-proposee")).toHaveTextContent(/6\s?240/);
+    fireEvent.click(screen.getByRole("button", { name: /Valider/ }));
+    expect(surPlafonds).toHaveBeenCalledWith({ "2025": "6240" });
+  });
+
+  it("couple : une rangée d'années par déclarant, chacune propose SON plafond", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({
+      elements: [...AVIS_2024, { ...DETAIL_1, valeur: '{"2025": "6240"}' }, DETAIL_2],
+    });
+    const sur1 = vi.fn();
+    const sur2 = vi.fn();
+    renderAvecQuery(
+      <PlafondEpargneRetraiteCard
+        personneId="p1" plafonds={plafondsVides} surPlafonds={sur1}
+        plafonds2={plafondsVides} surPlafonds2={sur2} aujourdhui={aujourdhui}
+      />,
+    );
+    const rangees = await screen.findAllByTestId("plafonds-par-annee");
+    expect(rangees).toHaveLength(2);
+    const propositions = screen.getAllByTestId("valeur-proposee");
+    expect(propositions[0]).toHaveTextContent(/6\s?240/);
+    expect(propositions[1]).toHaveTextContent(/4\s?125/);
+    fireEvent.click(screen.getAllByRole("button", { name: /Valider/ })[1]);
+    expect(sur2).toHaveBeenCalledWith({ "2025": "4125" });
+    expect(sur1).not.toHaveBeenCalled();
+  });
+
+  it("une valeur saisie prime : plus de proposition", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({
+      elements: [proposition(), AVIS_2024[2], { ...DETAIL_1, valeur: '{"2025": "6240"}' }],
+    });
+    renderAvecQuery(
+      <PlafondEpargneRetraiteCard
+        personneId="p1" plafonds={{ "2025": "9000" }} surPlafonds={vi.fn()} aujourdhui={aujourdhui}
+      />,
+    );
+    await screen.findByText(/6\s?240\s€/);
+    expect(screen.queryByTestId("valeur-proposee")).not.toBeInTheDocument();
+  });
+
+  it("année hors des quatre affichées : pas de proposition", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({
+      elements: [...AVIS_2024, { ...DETAIL_1, valeur: '{"2016": "6240"}' }],
+    });
+    renderAvecQuery(
+      <PlafondEpargneRetraiteCard
+        personneId="p1" plafonds={plafondsVides} surPlafonds={vi.fn()} aujourdhui={aujourdhui}
+      />,
+    );
+    await screen.findByText(/6\s?240\s€/);
+    expect(screen.queryByTestId("valeur-proposee")).not.toBeInTheDocument();
+  });
 });
 
 /* Un seul tableau, une
@@ -122,6 +238,7 @@ describe("les plafonds PER, une ligne par déclarant, une ligne de total du foye
   );
 
   it("un seul tableau ; chaque déclarant sur une ligne, nommé par son prénom, ses années, son cumul, le plus ancien en rouge", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({ elements: [] });
     renderAvecQuery(couple());
     const table = await screen.findByRole("table");
     expect(screen.getAllByRole("table")).toHaveLength(1);
@@ -137,6 +254,7 @@ describe("les plafonds PER, une ligne par déclarant, une ligne de total du foye
   });
 
   it("la ligne du foyer : le disponible des deux déclarants, le montant à risque au 31/12 en rouge", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({ elements: [] });
     renderAvecQuery(couple({ plafonds2: { "2025": "3000", "2023": "1 500" } }));
     const total = await screen.findByTestId("total-foyer-plafonds");
     expect(within(total).getByRole("rowheader")).toHaveTextContent("Total foyer");
@@ -150,6 +268,7 @@ describe("les plafonds PER, une ligne par déclarant, une ligne de total du foye
   it("deux foyers fiscaux (cohabitation) ne mutualisent pas, pas de total ; le montant à risque reste", async () => {
     /* CGI art. 163 quatervicies : la mutualisation des plafonds vaut pour un couple
        soumis à imposition commune. Jumelle : `test_bilan_imprime_comme_ecran.py`. */
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({ elements: [] });
     renderAvecQuery(couple({ mutualisation: false, plafonds2: { "2025": "3000", "2023": "1 500" } }));
     await screen.findByRole("table");
     expect(screen.queryByTestId("total-foyer-plafonds")).not.toBeInTheDocument();
@@ -159,6 +278,7 @@ describe("les plafonds PER, une ligne par déclarant, une ligne de total du foye
   });
 
   it("aucun plafond ancien, aucun montant à risque ; le disponible du foyer reste", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({ elements: [] });
     renderAvecQuery(couple({ plafonds: { "2026": "4000" } }));
     const total = await screen.findByTestId("total-foyer-plafonds");
     expect(sansEspaces(within(total).getByTestId("cumul-foyer").textContent)).toBe("7 000 €");
@@ -166,6 +286,7 @@ describe("les plafonds PER, une ligne par déclarant, une ligne de total du foye
   });
 
   it("le déclarant 2 référent du foyer vient en premier, chaque ligne garde ses plafonds", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({ elements: [] });
     renderAvecQuery(couple({ plafonds: { "2026": "4000" }, secondEnPremier: true }));
     await screen.findByRole("table");
     const lignes = screen.getAllByTestId("plafonds-par-annee");
@@ -174,6 +295,7 @@ describe("les plafonds PER, une ligne par déclarant, une ligne de total du foye
   });
 
   it("une personne seule : une ligne sans prénom ni total du foyer (il redirait son cumul), le montant à risque en dessous", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({ elements: [] });
     renderAvecQuery(
       <PlafondEpargneRetraiteCard personneId="p1" plafonds={{ "2026": "4000", "2023": "800" }} surPlafonds={vi.fn()} nom1="Pierre" aujourdhui={new Date("2026-03-01")} />,
     );
@@ -186,6 +308,7 @@ describe("les plafonds PER, une ligne par déclarant, une ligne de total du foye
   });
 
   it("une personne seule sans plafond ancien : rien sous la ligne", async () => {
+    vi.spyOn(api, "listerPropositionsExtraction").mockResolvedValue({ elements: [] });
     renderAvecQuery(
       <PlafondEpargneRetraiteCard personneId="p1" plafonds={{ "2026": "4000" }} surPlafonds={vi.fn()} aujourdhui={new Date("2026-03-01")} />,
     );

@@ -17,9 +17,14 @@ archives) et cloche des alertes d'échéance.
 Un dossier signé en Rsign sort du pipe sans devenir client : il reste un
 prospect, retrouvable sous le filtre « Signés » de la liste Prospects.
 
-La lecture des pièces du cabinet par IA (Mistral) est facultative et se
-règle côté API (`MISTRAL_API_KEY`) : sans clé, « Vérifier par IA » se dit
-désactivé et chaque pièce se saisit à la main avant validation.
+L'IA (Mistral) est facultative. Elle analyse le compte rendu ou l'audio d'un
+rendez-vous (bilan prérempli, propositions à arbitrer en tête de chaque
+section de la fiche), lit les pièces déposées d'un client (propositions à
+valider ou refuser) et les pièces du cabinet. La clé se pose dans Réglages,
+onglet Compte, rubrique « Clés API » (administrateur ou titulaire d'un
+cabinet), avec la consommation estimée ; à défaut, `MISTRAL_API_KEY` du
+fichier `.env` de l'API sert de repli. Sans clé, ces gestes se disent
+désactivés et renvoient vers Réglages : tout se saisit à la main.
 
 ## Lancer
 

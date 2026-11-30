@@ -213,6 +213,35 @@ class ReponseFormulaireDepot(BaseModel):
     champs_manquants: list[str]
 
 
+class ElementProposition(BaseModel):
+    """Une proposition d'extraction : un champ, une valeur, un sort.
+    `champ_cible` : l'acceptation écrira sur la fiche."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    piece_id: uuid.UUID
+    nom_fichier: str
+    champ: str
+    champ_cible: bool
+    valeur: str
+    statut: Literal["proposee", "acceptee", "refusee"]
+    cree_le: datetime
+    traite_le: datetime | None
+    # Ce que la validation REMPLACERA sur la fiche, servi par la liste sur une
+    # proposition en attente ; nul : la case est vide, ou la proposition
+    # ajoute une ligne et ne remplace rien.
+    valeur_actuelle: str | None = None
+
+    @field_serializer("cree_le", "traite_le")
+    def _serialiser_dates(self, valeur: datetime | None) -> str | None:
+        return _iso_z(valeur)
+
+
+class ListePropositions(BaseModel):
+    elements: list[ElementProposition]
+
+
 class MailLienDepot(BaseModel):
     """Le mail prérempli du lien de dépôt : l'écran l'ouvre dans le
     circuit du mail manuel."""

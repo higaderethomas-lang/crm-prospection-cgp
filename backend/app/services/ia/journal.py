@@ -35,6 +35,8 @@ _METHODES_DE_LA_PORTE = {
             "_journaliser",
             "ocr",
             "extraire",
+            "transcrire",
+            "extraire_conversation",
             "_json_ou_seconde_demande",
             "_lire_ou_redemander",
             "_journaliser_echec",

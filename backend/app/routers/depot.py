@@ -35,31 +35,34 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import sqlalchemy as sa
 from fastapi import (
-    APIRouter, File, Form, Request, Response, UploadFile,
+    APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile,
 )
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SessionSql
 from starlette.concurrency import run_in_threadpool
 
 from app.auth import ECRITURE_DU_DOSSIER, UtilisateurDep
-from app.db import SessionDep
+from app.db import Session, SessionDep
 from app.erreurs import MESSAGE_LIEN_MORT, ErreurApi, ErreurDepot, introuvable
 from app.models.activite import Interaction
 from app.models.crm import Personne
-from app.models.depot import LienDepot, SoumissionDepot
+from app.models.depot import LienDepot, PropositionExtraction, SoumissionDepot
 from app.models.organisation import Utilisateur
 from app.models.reglementaire import PieceDossier
 from app.schemas.depot import (
     CoordonneesDepot,
     CorpsFormulaireDepot,
     CorpsTypePiece,
+    ElementProposition,
     EtatLienDepot,
     FormulaireDepot,
     LienDepotCree,
+    ListePropositions,
     MailLienDepot,
     PageDepot,
     PieceDuReferentiel,
@@ -71,18 +74,36 @@ from app.schemas.depot import (
     ReponseFormulaireDepot,
 )
 from app.services import (
+    bilan_foyer,
     controle_depot,
     drive_client,
     emails_programmes,
     lien_depot,
     mail_lien_depot,
+    mistral_ocr,
     relance_proposee,
     relances_pieces,
     stockage_documents,
 )
-from app.services.coordonnees import coordonnee_inexploitable
+from app.schemas.texte import NomPersonne
+from app.services.analyse_rdv.application import (
+    CHAMPS_SOCIETE,
+    appliquer_societe,
+    avec_anciens_noms,
+    champ_vise,
+    ecrire_champ,
+    fusionner_ligne_societe,
+    ligne_societe,
+    ligne_societe_apporte,
+    lire_champ,
+    valeur_typee,
+)
+from app.services.coordonnees import coordonnee_inexploitable, lecture_invraisemblable
+from app.services.date_naissance import date_naissance_retenue
 from app.services.horloge import date_paris
 from app.services.rapports import formats
+from app.services.ia import fabrique
+from app.services.texte.fausses_contradictions import ecrits_equivalents
 from app.services.personnes import (
     personne_du_perimetre,
     restreindre_au_perimetre,
@@ -469,6 +490,7 @@ async def deposer_piece(
     jeton: str,
     requete: Request,
     session: SessionDep,
+    taches: BackgroundTasks,
     # `file` et non `fichier` : nom de champ multipart verrouillé avec la
     # page publique.
     file: UploadFile = File(...),
@@ -476,7 +498,9 @@ async def deposer_piece(
 ) -> ReponseDepotPiece:
     """Le client dépose une pièce. Contrôles dans l'ordre : lien, rate limiting,
     plafond de pièces, taille bornée, magic bytes, PDF actif, dédup, puis verdicts
-    de conformité (face de carte manquante)."""
+    de conformité (face de carte manquante), puis lecture de la pièce : la
+    règle locale tout de suite, l'OCR après la réponse si une clé Mistral est
+    posée. Ce qui est lu devient des propositions que le conseiller tranche."""
     _garder(requete)
     lien = _lien_ou_404(session, jeton)
     _compter_requete_jeton(session, lien)
@@ -660,7 +684,17 @@ async def deposer_piece(
         relances_pieces.accorder_repit_apres_depot(
             session, lien.personne_id, datetime.now(timezone.utc)
         )
+        # La lecture sans réseau, dans la requête : quelques centaines de
+        # millisecondes, rien ne sort du serveur, et ce qui est lu attend le
+        # conseiller à l'ouverture de la fiche.
+        deja_lue = lisible and analyser_au_depot(session, piece, contenu)
         session.commit()
+        # Ce que la règle n'a pas lu part à l'OCR APRÈS la réponse : le client
+        # ne l'attend pas. Rien n'est programmé si la règle a conclu (aucun
+        # appel inutile), ni sans clé, ni si la pièce est illisible dans la
+        # borne.
+        if lisible and not deja_lue and mistral_ocr.configure():
+            taches.add_task(analyser_en_fond, piece.id, contenu)
     except IntegrityError:
         # Course entre deux POST simultanés du même contenu : tous deux passent le
         # SELECT de garde, l'index unique partiel
@@ -1239,6 +1273,1083 @@ def retyper_piece(
     return Response(status_code=204)
 
 
+def _element_proposition(
+    proposition: PropositionExtraction, nom_fichier: str
+) -> dict:
+    return {
+        "id": proposition.id,
+        "piece_id": proposition.piece_id,
+        "nom_fichier": nom_fichier,
+        # Une proposition d'avis posée sur `nbParts` se lit sur la clé
+        # saisie (`nbPartsSaisi`), sous son champ (`champ_vise`).
+        "champ": champ_vise(proposition.champ),
+        "champ_cible": proposition.champ_cible,
+        "valeur": proposition.valeur,
+        "statut": proposition.statut,
+        "cree_le": proposition.cree_le,
+        "traite_le": proposition.traite_le,
+    }
+
+
+def _valeurs_en_place(
+    session: SessionSql,
+    utilisateur: Utilisateur | None,
+    personne: Personne,
+    type_piece: str,
+) -> Callable[[str], str]:
+    """Lit la valeur COURANTE d'un champ cible, LÀ OÙ L'ACCEPTATION
+    l'écrira : le bilan patrimonial ou les colonnes de `personne`, selon la
+    même règle qu'à l'acceptation (`mistral_ocr.vise_le_bilan`). Sert à ne
+    pas proposer ce qui est déjà en place ; lue du mauvais côté, la garde ne
+    verrait rien et reproposerait ce que l'écran affiche déjà.
+
+    Bilan RÉSOLU (celui du foyer) et pas la ligne propre : sur un foyer, ce qui est
+    « déjà en place » est ce que le conseiller a sous les yeux. Lu une seule
+    fois, et seulement si un champ le demande : une pièce d'identité ne vise
+    le bilan que par ses autres prénoms, qui manquent le plus souvent."""
+    donnees: dict | None = None
+
+    def en_place(champ: str) -> str:
+        nonlocal donnees
+        if not mistral_ocr.vise_le_bilan(type_piece, champ):
+            return str(getattr(personne, champ, None) or "")
+        if donnees is None:
+            donnees = bilan_foyer.lire_bilan(session, utilisateur, personne)
+        return _en_texte_bilan(lire_champ(donnees, champ))
+
+    return en_place
+
+
+# L'ADRESSE DU DOMICILE, EN UNE PROPOSITION : l'adresse lue doit pouvoir se
+# valider pour remplacer l'existante. Une pièce qui porte l'adresse du client
+# fait UNE proposition `adresse`, dont `valeur_json` garde les morceaux lus
+# ({adresse, codePostal, ville}, clés du bilan) : la valider REMPLACE
+# l'adresse du domicile, celle du foyer (clés communes du bilan).
+# Les noms des morceaux, par type de pièce, tels que l'extraction les rend.
+_MORCEAUX_ADRESSE: dict[str, dict[str, str]] = {
+    "justificatif_domicile": {
+        "adresse": "adresse", "code_postal": "codePostal", "ville": "ville",
+    },
+    "avis_imposition": {
+        "adresse": "adresse", "codePostal": "codePostal", "ville": "ville",
+    },
+}
+# Clé du bilan -> colonne de `personne` (la colonne suit l'écran).
+_COLONNES_ADRESSE = {"adresse": "adresse", "codePostal": "code_postal", "ville": "ville"}
+
+
+def _adresse_lue(type_analyse: str, champs: dict[str, str]) -> dict[str, str]:
+    """Retire de `champs` les morceaux d'adresse et les rend aux clés du
+    bilan, vides et invraisemblables écartés. Vide : rien d'écrivable."""
+    morceaux = _MORCEAUX_ADRESSE.get(type_analyse, {})
+    lue = {cle: (champs.pop(nom, None) or "").strip() for nom, cle in morceaux.items()}
+    return {
+        cle: valeur
+        for cle, valeur in lue.items()
+        if valeur and not lecture_invraisemblable(_COLONNES_ADRESSE[cle], valeur)
+    }
+
+
+def _adresse_en_ligne(adresse: dict[str, str]) -> str:
+    """« 99 rue X, 75018 Paris » : ce que le conseiller lit et valide."""
+    commune = " ".join(
+        v for v in (adresse.get("codePostal"), adresse.get("ville")) if v
+    )
+    return ", ".join(v for v in (adresse.get("adresse"), commune) if v)
+
+
+def _adresse_en_place(donnees: dict, personne: Personne) -> dict[str, str]:
+    """L'adresse du domicile telle que l'écran la montre : le bilan, et la
+    colonne de `personne` tant que le bilan n'a jamais porté la clé (même
+    règle que le pré-remplissage du front, `jamaisEnregistree`)."""
+    return {
+        cle: str(
+            donnees.get(cle) if donnees.get(cle) is not None
+            else getattr(personne, colonne, None) or ""
+        )
+        for cle, colonne in _COLONNES_ADRESSE.items()
+    }
+
+
+def _meme_adresse(en_place: dict[str, str], lue: dict[str, str]) -> bool:
+    """Chaque morceau lu dit-il ce que la fiche porte déjà ?"""
+    return all(
+        en_place.get(cle, "") == valeur
+        or ecrits_equivalents(_COLONNES_ADRESSE[cle], en_place.get(cle, ""), valeur)
+        for cle, valeur in lue.items()
+    )
+
+
+def _ecrire_adresse(
+    session: SessionSql,
+    utilisateur: Utilisateur,
+    personne: Personne,
+    adresse: dict[str, str],
+) -> None:
+    """La validation : les morceaux lus REMPLACENT ceux du domicile (bilan
+    du foyer, puis colonnes de chaque membre : le domicile est partagé, et
+    le contrôle d'adresse des pièces lit les colonnes). Un morceau
+    non lu ne vide rien. Une lecture hors des règles d'une saisie : 409
+    `valeur_invalide`, rien n'est écrit."""
+    valeurs = {
+        cle: _valeur_de_colonne(_COLONNES_ADRESSE[cle], valeur)
+        for cle, valeur in adresse.items()
+        if cle in _COLONNES_ADRESSE
+    }
+    with bilan_foyer.ecrire_bilan(session, utilisateur, personne) as ecriture:
+        ecriture.donnees.update(valeurs)
+    membres = (
+        session.execute(
+            sa.select(Personne).where(Personne.foyer_id == personne.foyer_id)
+        ).scalars().all()
+        if personne.foyer_id is not None
+        else [personne]
+    )
+    for membre in membres:
+        for cle, valeur in valeurs.items():
+            setattr(membre, _COLONNES_ADRESSE[cle], valeur)
+
+
+def _en_texte_bilan(valeur) -> str:
+    """Forme texte d'une valeur du bilan, dans le même alphabet que les
+    propositions (les booléens du JSONB en « true »/« false »)."""
+    if valeur is None:
+        return ""
+    if isinstance(valeur, bool):
+        return "true" if valeur else "false"
+    return str(valeur)
+
+
+def _ecrire_dans_le_bilan(
+    session: SessionSql,
+    utilisateur: Utilisateur | None,
+    personne: Personne,
+    champ: str,
+    valeur: str,
+) -> None:
+    """Écrit un champ accepté dans le bilan patrimonial (JSONB FicheData),
+    par le chemin et le typage de l'analyse des rendez-vous : deux
+    écritures divergentes sur le même JSONB seraient deux bilans.
+
+    Chemin d'écriture unique du bilan : sur un foyer, un champ commun part
+    sur la ligne de référence. Écrit sur la ligne de la personne, il
+    n'apparaissait sur aucun des deux écrans et faisait un second bilan."""
+    with bilan_foyer.ecrire_bilan(session, utilisateur, personne) as ecriture:
+        cible_societe = CHAMPS_SOCIETE.get(champ)
+        if cible_societe is not None:
+            # Un champ de société accepté rejoint la LISTE des sociétés et jamais
+            # la clé plate que l'écran ne lit plus. Ce chemin ne sert plus
+            # que les propositions posées AVANT le passage à la liste :
+            # depuis, le Kbis propose la société entière en une ligne.
+            appliquer_societe(ecriture.donnees, {cible_societe: valeur})
+        else:
+            ecrire_champ(ecriture.donnees, champ, valeur_typee(champ, valeur))
+    _refleter_sur_la_colonne(personne, champ, valeur)
+
+
+# L'INVERSE de `_REFLETS_BILAN` : une clé du BILAN acceptée redescend sur la
+# COLONNE de `personne` quand les deux portent le même fait. Une seule entrée, et c'est de la conformité (voir
+# `_refleter_sur_la_colonne`).
+_REFLETS_COLONNE: dict[str, str] = {"personne1.dateNaissance": "date_naissance"}
+
+
+def _refleter_sur_la_colonne(personne: Personne, champ: str, valeur: str) -> None:
+    """La date de naissance acceptée dans le bilan s'écrit AUSSI sur la
+    colonne, parce que c'est elle que le criblage LCB-FT lit.
+
+    Sur une proposition lue dans un avis d'imposition,
+    `personne1.dateNaissance` passait à « 12/04/1978 » (et
+    l'écran d'état civil l'affichait) pendant que `personne.date_naissance`
+    restait au 1958-01-22. Or c'est la COLONNE que le criblage des gels et
+    sanctions compare aux registres (`services/criblage.py`) : l'écran
+    montrait une date, le criblage en lisait une autre. Le miroir inverse
+    (`routers/fiche_patrimoniale`) ne rattrape pas : il ne pose que
+    sur une colonne VIDE, celle-ci ne l'était pas, et l'écart tenait donc
+    indéfiniment. `_REFLETS_BILAN` ne le voyait pas non plus : il est indexé
+    sur les noms de COLONNES, et cette proposition-là nomme une clé du
+    bilan.
+
+    ELLE ÉCRASE, exactement comme l'identité de `_REFLETS_BILAN` et pour le
+    même motif écrit là-bas : le clic d'acceptation est un arbitrage
+    EXPLICITE du conseiller, du même rang qu'une saisie sur la fiche. La
+    règle « le miroir pose, il n'écrase jamais » gouverne l'autosave du
+    bilan - un écran rouvert et réenvoyé, qui ne décide rien - et elle n'est
+    pas touchée ici.
+
+    `personne2.dateNaissance` n'entre PAS dans la table : c'est la date du
+    conjoint, la colonne de cette personne-ci ne la porte pas.
+
+    Une valeur qu'on ne sait pas relire (ou future : une naissance à venir
+    est une faute de saisie, même lecture que la fiche) ne touche à rien. Le
+    bilan garde ce qu'il affiche, la colonne son ancienne valeur, et le
+    conseiller corrige la fiche à la main.
+    """
+    colonne = _REFLETS_COLONNE.get(champ)
+    if colonne is None:
+        return
+    lue = _date_de_naissance(valeur)
+    if lue is not None:
+        setattr(personne, colonne, lue)
+
+
+def _date_de_naissance(valeur: str) -> date | None:
+    """« 12/04/1978 » ou « 1978-04-12 » en date, None si illisible ou
+    future. Les deux formes : le bilan saisit à la française (placeholder du
+    champ), une proposition posée par un autre canal peut porter l'ISO.
+
+    LA BORNE DU FUTUR EST LE JOUR DE PARIS, et non le jour UTC : entre
+    minuit et 2 h heure de Paris, une naissance du jour même passerait pour
+    future et la colonne ne bougerait pas, alors que la fiche patrimoniale
+    l'accepte. Même règle, même jour, un seul
+    critère : `services/date_naissance`."""
+    return date_naissance_retenue(valeur)
+
+
+def analyser_au_depot(
+    session: SessionSql,
+    piece: PieceDossier,
+    contenu: bytes,
+    utilisateur: Utilisateur | None = None,
+) -> bool:
+    """Analyse automatique d'une pièce au dépôt.
+
+    Publique : le dépôt du CONSEILLER
+    (`routers/fiche_personne.televerser_piece`) l'appelle aussi. Il passe son
+    `utilisateur`, le portail n'en a pas.
+
+    **Le chemin déterministe SEUL, jamais le réseau.** Le client attend la
+    réponse de son dépôt : une passe OCR (plusieurs dizaines de secondes
+    avec les retries) le ferait patienter devant une page qui ne dit rien,
+    et partirait vers un fournisseur pendant qu'il attend. La règle locale,
+    elle, coûte quelques centaines de millisecondes et ne sort pas du
+    serveur. Ce que la règle ne conclut pas reste au bouton Analyser du
+    conseiller, qui, lui, a le droit d'attendre.
+
+    **Ne fait jamais échouer le dépôt.** La pièce reçue est le seul
+    résultat qui compte pour le client ; une extraction ratée est un
+    silence, pas une erreur. L'appelant a déjà commité la pièce.
+
+    La gate ne bouge pas : ce qui est extrait devient une PROPOSITION, le
+    conseiller tranche. Le bilan ne se remplit pas seul.
+    """
+    type_analyse = piece.type_piece or piece.type
+    champs = mistral_ocr.analyser_sans_reseau(contenu, piece.mime, type_analyse)
+    if not champs:
+        return False
+    # Sans conseiller (portail), aucun périmètre à appliquer à la
+    # résolution du foyer ; avec (fiche du conseiller), c'est le sien.
+    _poser_propositions(
+        session, utilisateur, piece.id, piece.personne_id, type_analyse, champs,
+        _champs_surs(contenu, piece.mime, type_analyse),
+    )
+    return True
+
+
+def _champs_surs(contenu: bytes, mime: str, type_analyse: str) -> frozenset[str]:
+    """Les champs que la BANDE a rendus, seuls candidats à l'écriture
+    d'office. Vide pour tout type qui n'est pas une pièce
+    d'identité : rien d'autre ne porte de clés de contrôle."""
+    if type_analyse != "piece_identite":
+        return frozenset()
+    return frozenset(mistral_ocr.champs_de_la_bande(contenu, mime))
+
+
+def analyser_en_fond(piece_id: uuid.UUID, contenu: bytes) -> None:
+    """Analyse OCR d'une pièce APRÈS la réponse au client.
+
+    Pourquoi après : l'OCR prend plusieurs dizaines de secondes avec les
+    reprises. Le faire pendant la requête laisserait le client devant une
+    page qui ne dit rien, sur un mobile qui peut couper. Il a déjà sa
+    réponse, sa pièce est enregistrée ; l'extraction est un bonus qui
+    arrive dans la minute, avant que le conseiller n'ouvre la fiche.
+
+    Sa PROPRE session : celle de la requête est refermée quand la réponse
+    part. Elle se referme ici quoi qu'il arrive.
+
+    Ne lève jamais : une extraction ratée est un silence (même règle qu'au
+    dépôt), et personne n'attend le résultat pour agir.
+    """
+    with Session() as session:
+        try:
+            piece = session.get(PieceDossier, piece_id)
+            if piece is None:
+                return
+            type_analyse = piece.type_piece or piece.type
+            if type_analyse not in mistral_ocr.SCHEMAS_PAR_TYPE:
+                return
+            champs = mistral_ocr.analyser_piece(contenu, piece.mime, type_analyse)
+            if not champs:
+                return
+            # Tâche de fond, sans requête ni conseiller : même régime que
+            # le dépôt public, le foyer entier fait foi.
+            _poser_propositions(
+                session, None, piece.id, piece.personne_id, type_analyse, champs,
+                _champs_surs(contenu, piece.mime, type_analyse),
+            )
+            session.commit()
+        except Exception:
+            # Silence pour le client et le conseiller, pas pour le journal :
+            # un OCR cassé ne doit pas passer sans trace.
+            logger.exception("OCR de fond : analyse de la pièce %s abandonnée", piece_id)
+            session.rollback()
+
+
+# Les clés qui disent « c'est la même ligne », par tableau du bilan. Repli
+# (crédits) : le type et le capital restant dû.
+_CLES_RAPPROCHEMENT: dict[str, tuple[str, ...]] = {
+    "placementsFinanciers": ("etablissement", "encours"),
+    "societes": ("nom",),
+}
+
+
+def _ligne_deja_presente(
+    session: SessionSql,
+    utilisateur: Utilisateur | None,
+    personne: Personne,
+    champ: str,
+    ligne: dict,
+) -> bool:
+    """La ligne est-elle déjà au bilan, ou déjà proposée ?
+
+    Le même relevé redéposé (ou réanalysé après un OCR) ne doit pas faire
+    une deuxième ligne. Rapprochement sur l'établissement ET l'encours :
+    un numéro de contrat n'est pas toujours lu, ces deux-là le sont
+    toujours quand la règle conclut.
+
+    Une SOCIÉTÉ se rapproche sur son NOM seul : c'est ce qu'un
+    Kbis identifie, et deux Kbis de la même entreprise ne font pas deux
+    lignes. Mais une ligne de société qui APPORTE une valeur que la
+    jumelle n'a pas n'est PAS un doublon : la
+    liasse déposée après le Kbis porte les mêmes nom et forme, plus le
+    revenu du dirigeant et les exercices - la jeter neutralisait tout ce
+    qu'elle apporte. Son acceptation COMPLÈTE la ligne, elle n'en crée
+    pas une seconde (`fusionner_ligne_societe`).
+
+    Le rapprochement se fait sur le bilan RÉSOLU du foyer : les tableaux du
+    patrimoine sont des clés communes, le relevé déjà saisi par le conjoint
+    est le même contrat.
+    """
+    cles = _CLES_RAPPROCHEMENT.get(champ, ("type", "capitalRestant"))
+    signature = tuple(ligne.get(cle) for cle in cles)
+    if any(v in (None, "") for v in signature):
+        return False
+
+    donnees = bilan_foyer.lire_bilan(session, utilisateur, personne)
+    for existante in donnees.get(champ) or []:
+        if isinstance(existante, dict) and tuple(
+            existante.get(cle) for cle in cles
+        ) == signature:
+            if champ == "societes" and ligne_societe_apporte(existante, ligne):
+                continue
+            return True
+
+    en_attente = session.execute(
+        sa.select(PropositionExtraction).where(
+            PropositionExtraction.personne_id == personne.id,
+            PropositionExtraction.champ == champ,
+            PropositionExtraction.statut == "proposee",
+        )
+    ).scalars()
+    return any(
+        p.valeur_json
+        and tuple(p.valeur_json.get(cle) for cle in cles) == signature
+        and not (
+            champ == "societes"
+            and ligne_societe_apporte(p.valeur_json, ligne)
+        )
+        for p in en_attente
+    )
+
+
+def _refusees_sur_la_piece(
+    session: SessionSql, piece_id: uuid.UUID
+) -> set[tuple[str, str]]:
+    """Ce que le conseiller a REFUSÉ sur cette pièce : la relecture ne le
+    repropose pas (« Refuser » écarte, la valeur ne revient pas).
+    Bornée à la pièce, comme la demande : sur un avis de l'année suivante,
+    une TMI de 30 % refusée une fois doit pouvoir se reproposer."""
+    return {
+        (champ_vise(ligne.champ), ligne.valeur)
+        for ligne in session.execute(
+            sa.select(
+                PropositionExtraction.champ, PropositionExtraction.valeur
+            ).where(
+                PropositionExtraction.piece_id == piece_id,
+                PropositionExtraction.statut == "refusee",
+            )
+        )
+    }
+
+
+def _poser_lignes(
+    session: SessionSql,
+    utilisateur: Utilisateur | None,
+    piece_id: uuid.UUID,
+    personne: Personne,
+    lignes: list[tuple[str, str, dict]],
+) -> None:
+    """Propose des LIGNES de tableau, doublons écartés.
+
+    `lignes` : (champ visé, résumé lisible, ligne). Le résumé est ce que le
+    conseiller lit dans le bandeau ; la ligne est ce qui sera ajouté. Une
+    ligne refusée sur cette pièce ne se repropose pas à la relecture.
+    """
+    refusees = _refusees_sur_la_piece(session, piece_id)
+    for champ, resume, ligne in lignes:
+        if (champ, resume) in refusees or _ligne_deja_presente(
+            session, utilisateur, personne, champ, ligne
+        ):
+            continue
+        session.add(
+            PropositionExtraction(
+                piece_id=piece_id,
+                personne_id=personne.id,
+                champ=champ,
+                champ_cible=True,
+                valeur=resume,
+                valeur_json=ligne,
+            )
+        )
+    session.flush()
+
+
+def _poser_propositions(
+    session: SessionSql,
+    utilisateur: Utilisateur | None,
+    piece_id: uuid.UUID,
+    personne_id: uuid.UUID,
+    type_analyse: str,
+    champs: dict[str, str],
+    champs_surs: frozenset[str] = frozenset(),
+) -> None:
+    """Les champs extraits deviennent des propositions à trancher.
+
+    Partagée entre `analyser_piece` et l'analyse automatique au dépôt : une
+    seule définition de ce
+    qu'est une proposition, et de ce qu'une nouvelle passe remplace.
+
+    `champs_surs` : les champs dont la valeur vient d'une lecture VÉRIFIÉE
+    ce jour-là (la bande d'une pièce d'identité, `champs_de_la_bande`), et
+    non du modèle. Seuls ceux-là peuvent s'écrire d'office - le
+    nom du champ ne suffit pas à le dire, il se remplit par les deux
+    chemins.
+
+    Ne commite pas : l'appelant décide de la transaction.
+    """
+    personne = session.get(Personne, personne_id)
+    # Le patrimoine professionnel est une LISTE de sociétés : les
+    # champs de société que le Kbis a lus font UNE ligne à proposer, jamais
+    # deux champs plats que l'écran ne lit plus. Un seul clic pose la
+    # société entière, et `_ligne_deja_presente` écarte le Kbis redéposé.
+    societe = {
+        cible: champs.pop(champ)
+        for champ, cible in CHAMPS_SOCIETE.items()
+        if champs.get(champ, "").strip()
+    }
+    if societe:
+        ligne = ligne_societe(societe)
+        resume = " - ".join(v for v in (ligne["nom"], ligne["forme"]) if v)
+        _poser_lignes(
+            session, utilisateur, piece_id, personne, [("societes", resume, ligne)]
+        )
+    # LA VRAISEMBLANCE AVANT LA PROPOSITION : un libellé du gabarit lu pour un nom, des chiffres dans
+    # une ville, un code postal d'aucun département ne se proposent pas.
+    # Écartés AVANT le remplacement ci-dessous : une lecture invraisemblable
+    # n'efface pas la proposition qu'une lecture plus sûre avait posée.
+    champs = {
+        champ: valeur
+        for champ, valeur in champs.items()
+        if not lecture_invraisemblable(champ, valeur)
+    }
+    # L'adresse en UNE proposition : ses morceaux quittent
+    # `champs`, la ligne lisible y rentre sous `adresse`. Le delete
+    # ci-dessous retire aussi les morceaux posés avant, à l'ancienne.
+    remplaces = list(champs)
+    adresse = _adresse_lue(type_analyse, champs)
+    if adresse:
+        champs["adresse"] = _adresse_en_ligne(adresse)
+        remplaces = [*champs, *_MORCEAUX_ADRESSE[type_analyse]]
+    session.execute(
+        sa.delete(PropositionExtraction).where(
+            PropositionExtraction.piece_id == piece_id,
+            PropositionExtraction.statut == "proposee",
+            # Seuls les champs que CETTE passe repropose sont remplacés.
+            # Une extraction plus pauvre n'efface plus ce
+            # qu'une lecture plus sûre avait posé : la lecture
+            # déterministe du dépôt (MRZ) lit une date
+            # d'expiration que l'OCR d'une photo floue peut très bien ne
+            # pas retrouver. Ce qu'elle ne repropose pas, elle ne le
+            # contredit pas.
+            # Une proposition ancienne sur `nbParts` est remplacée
+            # par celle sur `nbPartsSaisi`.
+            PropositionExtraction.champ.in_(avec_anciens_noms(remplaces)),
+        )
+    )
+    # Ce qui attend DÉJÀ un arbitrage, à la même valeur. Huit
+    # pièces d'un même dossier portent la même adresse : l'avis, la facture,
+    # la quittance et le relevé la proposaient chacun, et le conseiller
+    # lirait trente propositions pour quinze faits. Une valeur identique
+    # déjà en attente n'ajoute rien à trancher ; une valeur DIFFÉRENTE
+    # reste proposée, c'est précisément l'écart qu'il doit voir.
+    #
+    # Après le delete ci-dessus : une re-analyse de la même pièce doit
+    # pouvoir reposer ce qu'elle vient de retirer.
+    #
+    # Les seules ÉCRIVABLES : une information n'est plus
+    # servie, donc plus jamais tranchée ; dédoublonnée, elle manquerait à la
+    # pièce suivante (l'année d'un second avis, que `_avis_plus_recent_deja_lu`
+    # lit encore si le premier est retiré du dossier).
+    session.flush()
+    deja_en_attente = {
+        (champ_vise(ligne.champ), ligne.valeur)
+        for ligne in session.execute(
+            sa.select(
+                PropositionExtraction.champ, PropositionExtraction.valeur
+            ).where(
+                PropositionExtraction.personne_id == personne_id,
+                PropositionExtraction.statut == "proposee",
+                PropositionExtraction.champ_cible.is_(True),
+            )
+        )
+    }
+    deja_refusees = _refusees_sur_la_piece(session, piece_id)
+
+    cibles = mistral_ocr.CIBLES_PAR_TYPE.get(type_analyse, frozenset())
+    # UN AVIS PLUS ANCIEN NE REMPLACE PAS LE BILAN D'UN PLUS RÉCENT
+    # (un avis sur les revenus 2022 étiqueté 2023, par exemple). Ses chiffres se lisent,
+    # en information : l'acceptation n'écrit rien au bilan.
+    if type_analyse == "avis_imposition" and _avis_plus_recent_deja_lu(
+        session, personne_id, piece_id, champs.get("annee_revenus")
+    ):
+        cibles = frozenset()
+    en_place = _valeurs_en_place(session, utilisateur, personne, type_analyse)
+    for champ, valeur in champs.items():
+        if (champ, valeur) in deja_en_attente or (champ, valeur) in deja_refusees:
+            continue
+        if champ == "adresse" and adresse:
+            # Un avis déclassé (`cibles` vide) garde son adresse en
+            # information : elle ne s'écrit pas, elle ne se montre pas.
+            if cibles and _meme_adresse(
+                _adresse_en_place(
+                    bilan_foyer.lire_bilan(session, utilisateur, personne), personne
+                ),
+                adresse,
+            ):
+                continue
+            session.add(
+                PropositionExtraction(
+                    piece_id=piece_id,
+                    personne_id=personne_id,
+                    champ=champ,
+                    champ_cible=bool(cibles),
+                    valeur=valeur,
+                    valeur_json=adresse if cibles else None,
+                )
+            )
+            continue
+        cible = champ in cibles
+        # Une valeur déjà sur la fiche n'a rien à proposer : du bruit en
+        # moins pour le CGP. La même valeur écrite autrement ne se propose
+        # pas non plus (`texte/fausses_contradictions`) : « PARIS » sur une
+        # fiche « Paris », un
+        # montant à moins d'un euro, la même voie abrégée.
+        if cible and (
+            en_place(champ) == valeur
+            or ecrits_equivalents(champ, en_place(champ), valeur)
+        ):
+            continue
+        proposition = PropositionExtraction(
+            piece_id=piece_id,
+            personne_id=personne_id,
+            champ=champ,
+            champ_cible=cible,
+            valeur=valeur,
+        )
+        if cible and champ in champs_surs and _ecrire_sans_attendre(
+            session, utilisateur, personne, type_analyse, champ, valeur, en_place
+        ):
+            # Posée DÉJÀ ACCEPTÉE, et par personne : la fiche porte la
+            # valeur, l'histoire de la pièce dit d'où elle vient et qu'aucun
+            # conseiller ne l'a tranchée. Sans cette ligne, un numéro de
+            # pièce apparaîtrait sur la fiche sans que rien ne dise pourquoi.
+            proposition.statut = "acceptee"
+            proposition.traite_le = datetime.now(timezone.utc)
+        session.add(proposition)
+    session.flush()
+
+
+def _avis_plus_recent_deja_lu(
+    session: SessionSql,
+    personne_id: uuid.UUID,
+    piece_id: uuid.UUID,
+    annee: str | None,
+) -> bool:
+    """Une AUTRE pièce de la personne porte-t-elle une année des revenus plus
+    récente, acceptée ou en attente ? Une année refusée par le conseiller, ou
+    lue sur une pièce retirée du dossier, ne compte pas ; un avis sans année
+    lue n'est jamais déclassé."""
+    try:
+        annee_lue = int(str(annee).strip())
+    except (TypeError, ValueError):
+        return False
+    autres = session.execute(
+        sa.select(PropositionExtraction.valeur)
+        .join(PieceDossier, PieceDossier.id == PropositionExtraction.piece_id)
+        .where(
+            PieceDossier.supprime_le.is_(None),
+            PropositionExtraction.personne_id == personne_id,
+            PropositionExtraction.piece_id != piece_id,
+            PropositionExtraction.champ == "annee_revenus",
+            PropositionExtraction.statut.in_(("proposee", "acceptee")),
+        )
+    ).scalars()
+    return any(
+        str(valeur).strip().isdigit() and int(str(valeur).strip()) > annee_lue
+        for valeur in autres
+    )
+
+
+def _ecrire_sans_attendre(
+    session: SessionSql,
+    utilisateur: Utilisateur | None,
+    personne: Personne,
+    type_analyse: str,
+    champ: str,
+    valeur: str,
+    en_place: Callable[[str], str],
+) -> bool:
+    """Écrit tout de suite ce que la BANDE a vérifié, si la case est VIDE.
+
+    Amendement de la gate : le type et le numéro de la pièce d'identité
+    doivent remplir l'état civil sans clic. La gate
+    reste la règle - elle existe parce qu'un modèle invente - mais elle
+    protégeait aussi les trois champs de la bande de lecture automatique,
+    qui ne sont PAS des lectures d'IA : leurs clés de contrôle sont
+    vérifiées, une clé fausse ne rend rien plutôt qu'une valeur approchée
+    (`lecture_pieces/mrz.py`). Faire cliquer sur une valeur que le
+    conseiller ne peut que confirmer était un clic pour rien.
+
+    **Deux bornes, et elles portent tout le risque du geste** :
+
+    - la case doit être VIDE. Une saisie manuelle ne s'écrase jamais sans
+      qu'on le dise : sur une case remplie, la valeur redevient une
+      proposition, et l'écart se voit ;
+    - seuls `CHAMPS_VERIFIES_PAR_LA_BANDE` y ont droit, **et seulement quand
+      la bande les a effectivement rendus ce jour-là** (`champs_surs`, posé
+      par l'appelant depuis `champs_de_la_bande`). Ces trois champs se
+      remplissent par deux chemins, et le second est le modèle : sur une
+      pièce dont la bande ne décode pas, c'est sa lecture à lui qui
+      s'écrirait sans clic. Le lieu de naissance,
+      que la bande ne porte pas, garde sa gate entière par construction.
+
+    Rend False dès qu'une borne manque : l'appelant repasse en proposition.
+    """
+    if champ not in mistral_ocr.CHAMPS_VERIFIES_PAR_LA_BANDE:
+        return False
+    if en_place(champ) != "":
+        return False
+    if mistral_ocr.vise_le_bilan(type_analyse, champ):
+        _ecrire_dans_le_bilan(session, utilisateur, personne, champ, valeur)
+    else:
+        setattr(personne, champ, valeur)
+    return True
+
+
+def _propositions_en_attente(
+    session: SessionSql, piece_id: uuid.UUID, nom_fichier: str
+) -> dict:
+    """L'état des propositions de la pièce APRÈS une passe : les neuves et
+    celles que la passe n'a pas contredites (cf. le delete de
+    `_poser_propositions`)."""
+    en_attente = session.execute(
+        sa.select(PropositionExtraction)
+        .where(
+            PropositionExtraction.piece_id == piece_id,
+            PropositionExtraction.statut == "proposee",
+        )
+        .order_by(
+            PropositionExtraction.cree_le.desc(), PropositionExtraction.id.desc()
+        )
+    ).scalars()
+    return {
+        "elements": [_element_proposition(p, nom_fichier) for p in en_attente]
+    }
+
+
+def _ajouter_ligne_au_bilan(
+    session: SessionSql,
+    utilisateur: Utilisateur | None,
+    personne: Personne,
+    champ: str,
+    ligne: dict,
+) -> None:
+    """Ajoute une ligne à un tableau de `FicheData`.
+
+    AJOUTE, jamais ne remplace : un relevé décrit un contrat de plus, pas
+    la totalité du patrimoine du client. Deux relevés acceptés font deux
+    lignes ; c'est au conseiller de fusionner s'il a déposé deux fois le
+    même contrat, et la garde de doublon posée à la proposition
+    (`_ligne_deja_presente`) lui évite le cas courant.
+
+    Chemin d'écriture unique du bilan : les tableaux du patrimoine sont des
+    clés communes, la ligne rejoint donc le bilan du foyer, celui que les
+    deux écrans servent.
+
+    Exception SOCIÉTÉ : une société nommée
+    retrouve sa ligne et la COMPLÈTE, cases vides seulement - la liasse
+    acceptée après le Kbis enrichit la ligne du Kbis au lieu de faire une
+    deuxième entreprise.
+    """
+    with bilan_foyer.ecrire_bilan(session, utilisateur, personne) as ecriture:
+        if champ == "societes":
+            fusionner_ligne_societe(ecriture.donnees, ligne)
+            return
+        existantes = ecriture.donnees.get(champ)
+        if not isinstance(existantes, list):
+            existantes = []
+        ecriture.donnees[champ] = [*existantes, ligne]
+
+
+@router.post("/pieces/{piece_id}/analyser", response_model=ListePropositions)
+def analyser_piece(
+    piece_id: uuid.UUID, session: SessionDep, utilisateur: UtilisateurDep
+) -> dict:
+    """OCR + extraction d'une pièce, à la demande. Les champs
+    extraits deviennent des propositions `proposee` : rien ne s'écrit sur
+    la personne sans acceptation (la gate). Une re-analyse
+    remplace les propositions non traitées de la pièce ; les traitées sont
+    l'histoire, elles restent."""
+    piece = _piece_du_perimetre(session, utilisateur, piece_id)
+    type_analyse = piece.type_piece or piece.type
+    analysable = (
+        type_analyse in mistral_ocr.SCHEMAS_PAR_TYPE
+        or type_analyse in mistral_ocr.TYPES_VERS_UNE_LIGNE
+    )
+    if not analysable:
+        # Deux refus, deux gestes, jamais les IDS TECHNIQUES du référentiel
+        # (« releve_scpi, taxe_fonciere... ») sans dire quoi faire.
+        # Une pièce SANS type ne s'analyse pas parce qu'on ne sait pas quoi
+        # y lire : le geste est de la nommer, le sélecteur est à côté du
+        # bouton. Une pièce d'un type que rien ne couvre encore se dit par
+        # son LIBELLÉ, le seul mot que l'écran connaisse.
+        if piece.type_piece is None:
+            message = (
+                "Cette pièce n'a pas de type : choisissez-le dans le "
+                "sélecteur juste à côté, l'analyse saura alors quoi lire."
+            )
+        else:
+            libelle = libelle_affiche(
+                piece.type_piece, piece.type, piece.nom_fichier
+            )
+            message = (
+                f"« {libelle} » ne s'analyse pas encore : rien n'est prévu "
+                "pour lire ce type de document."
+            )
+        raise ErreurApi(
+            "type_non_analysable",
+            message,
+            409,
+            {"type": type_analyse},
+        )
+    # La garde de configuration ne vaut QUE pour les types qui ont besoin du
+    # réseau. Un avis d'imposition natif d'impots.gouv.fr se lit par la
+    # règle déterministe, en local, sans qu'un octet sorte du serveur : le
+    # refuser faute de clé Mistral, c'était éteindre le seul chemin qui n'a
+    # jamais eu besoin d'elle, et le seul qui alimente le bilan.
+    # La cascade rebascule d'elle-même vers l'OCR si la règle ne conclut pas
+    # (avis scanné, photo) : ce cas-là, lui, exige toujours la clé, et le
+    # préalable RGPD qui va avec (contrat du fournisseur : DPA, ZDR).
+    lu_par_une_regle = (
+        type_analyse in mistral_ocr.TYPES_LUS_PAR_LA_REGLE
+        or type_analyse in mistral_ocr.TYPES_VERS_UNE_LIGNE
+    )
+    if not lu_par_une_regle and not mistral_ocr.configure():
+        raise ErreurApi(
+            "mistral_non_configure",
+            "La lecture automatique des pièces n'est pas activée : "
+            "enregistrez la clé Mistral dans Réglages.",
+            409,
+        )
+    # Referme la transaction AVANT les allers-retours réseau (Storage puis
+    # OCR, plusieurs dizaines de secondes avec les retries) : même pattern
+    # qu'envoyer_emails et l'enrichissement des leads, jamais une
+    # transaction (et sa connexion du pool) tenue pendant un appel externe
+    # Les valeurs utiles sont capturées d'abord.
+    piece_id_lu = piece.id
+    personne_id = piece.personne_id
+    chemin, mime, nom_fichier = piece.chemin_stockage, piece.mime, piece.nom_fichier
+    session.commit()
+    contenu = stockage_documents.lire_piece(chemin)
+    if contenu is None:
+        raise introuvable("Pièce introuvable.")
+
+    # Lecture bornée : ce bouton relit en process une
+    # pièce déjà STOCKÉE, sans la garantie qu'elle ait franchi la borne du
+    # dépôt (une pièce a pu être déposée avant ce correctif, ou par un
+    # autre chemin). Illisible dans la borne -> message clair, aucune
+    # lecture en process (ni la règle déterministe, ni la ligne de
+    # tableau, ni l'OCR réseau plus bas).
+    if mime == "application/pdf" and not lecture_pdf_bornee(contenu):
+        raise ErreurApi(
+            "piece_trop_lourde_a_analyser",
+            "Pièce non vérifiable : trop lourde à analyser.",
+            409,
+        )
+
+    # L'IA PROPOSE des champs, elle ne conclut pas sur la conformité : les
+    # verdicts de la pièce, posés au dépôt, ne bougent pas ici.
+    if type_analyse in mistral_ocr.TYPES_VERS_UNE_LIGNE:
+        # Relevé de placement : la lecture rend une LIGNE de
+        # tableau, pas des champs. Déterministe seul : pas de clé à
+        # vérifier, rien ne sort du serveur.
+        lue = mistral_ocr.lire_ligne_de_tableau(contenu, mime, type_analyse)
+        if lue is not None:
+            _poser_lignes(
+                session,
+                utilisateur,
+                piece_id_lu,
+                personne_du_perimetre(session, utilisateur, personne_id),
+                [lue],
+            )
+        session.commit()
+        return _propositions_en_attente(session, piece_id_lu, nom_fichier)
+
+    try:
+        # Le conseiller attend : une tentative par appel, un budget borné.
+        with fabrique.appels_bornes(*fabrique.BUDGET_LECTURE_DE_PIECE):
+            champs = mistral_ocr.analyser_piece(contenu, mime, type_analyse)
+    except mistral_ocr.OcrNonConfigure as exc:
+        # Pas une panne : la règle locale n'a pas conclu et l'OCR n'est pas
+        # configuré. Réessayer ne changera rien, le message dit quoi faire.
+        raise ErreurApi(
+            "ocr_non_configure",
+            "Ce document n'a pas de couche texte lisible : son analyse "
+            "demande l'OCR, qui n'est pas encore activé. Redéposez le PDF "
+            "d'origine (téléchargé depuis le site, pas une photo ni un scan).",
+            409,
+        ) from exc
+    except mistral_ocr.ErreurMistral as exc:
+        # Panne du fournisseur, pas un bug de l'API : rejouable tel quel.
+        raise ErreurApi(
+            "ocr_indisponible",
+            "L'analyse est momentanément indisponible. Réessayez.",
+            503,
+        ) from exc
+
+    _poser_propositions(
+        session, utilisateur, piece_id_lu, personne_id, type_analyse, champs,
+        _champs_surs(contenu, mime, type_analyse),
+    )
+    session.commit()
+    return _propositions_en_attente(session, piece_id_lu, nom_fichier)
+
+
+@router.get(
+    "/personnes/{personne_id}/propositions-extraction",
+    response_model=ListePropositions,
+)
+def lister_propositions(
+    personne_id: uuid.UUID, session: SessionDep, utilisateur: UtilisateurDep
+) -> dict:
+    """Les propositions ÉCRIVABLES de la personne, les plus récentes d'abord
+    (le front sépare `proposee` des traitées).
+
+    Voir sans pouvoir écrire n'apporte rien au conseiller : une information sans champ sur la fiche
+    (`champ_cible` faux) reste stockée - le déclassement d'un avis lit son
+    année - mais ne se sert plus. Une proposition en attente
+    porte `valeur_actuelle`, ce que la validation remplacera ; celle qui dit
+    désormais ce que la fiche porte n'a plus rien à valider et ne se sert
+    pas."""
+    personne = personne_du_perimetre(session, utilisateur, personne_id)
+    lignes = session.execute(
+        sa.select(
+            PropositionExtraction,
+            PieceDossier.nom_fichier,
+            PieceDossier.type_piece,
+            PieceDossier.type,
+        )
+        .join(PieceDossier, PropositionExtraction.piece_id == PieceDossier.id)
+        .where(
+            PropositionExtraction.personne_id == personne_id,
+            PropositionExtraction.champ_cible.is_(True),
+        )
+        .order_by(
+            PropositionExtraction.cree_le.desc(), PropositionExtraction.id.desc()
+        )
+    ).all()
+    donnees: dict | None = None
+    elements = []
+    for ligne in lignes:
+        proposition = ligne.PropositionExtraction
+        element = _element_proposition(proposition, ligne.nom_fichier)
+        # Une ligne de tableau s'AJOUTE : elle ne remplace rien à montrer.
+        if proposition.statut == "proposee" and (
+            proposition.valeur_json is None or proposition.champ == "adresse"
+        ):
+            if donnees is None:
+                donnees = bilan_foyer.lire_bilan(session, utilisateur, personne)
+            actuelle = _valeur_actuelle(
+                donnees, personne, proposition, ligne.type_piece or ligne.type
+            )
+            if actuelle is None:
+                continue
+            element["valeur_actuelle"] = actuelle or None
+        elements.append(element)
+    return {"elements": elements}
+
+
+def _valeur_actuelle(
+    donnees: dict, personne: Personne, proposition: PropositionExtraction,
+    type_piece: str,
+) -> str | None:
+    """Ce que la fiche porte là où la proposition écrira, en texte (vide :
+    rien). None : la fiche dit déjà la valeur lue, rien à valider."""
+    if proposition.champ == "adresse" and proposition.valeur_json is not None:
+        en_place = _adresse_en_place(donnees, personne)
+        if _meme_adresse(en_place, proposition.valeur_json):
+            return None
+        return _adresse_en_ligne(en_place)
+    champ = champ_vise(proposition.champ)
+    if mistral_ocr.vise_le_bilan(type_piece, champ):
+        actuelle = _en_texte_bilan(lire_champ(donnees, champ))
+    else:
+        actuelle = str(getattr(personne, champ, None) or "")
+    if actuelle == proposition.valeur or ecrits_equivalents(
+        champ, actuelle, proposition.valeur
+    ):
+        return None
+    return actuelle
+
+
+def _proposition_a_trancher(
+    session: SessionSql, utilisateur: Utilisateur, proposition_id: uuid.UUID
+) -> tuple[PropositionExtraction, str, str]:
+    """La proposition, le nom du fichier, et le TYPE de la pièce : c'est
+    lui qui dit où l'acceptation écrira (`personne` ou le bilan), le nom du
+    champ seul ne suffit pas à trancher."""
+    requete = restreindre_au_perimetre(
+        session,
+        sa.select(
+            PropositionExtraction,
+            PieceDossier.nom_fichier,
+            PieceDossier.type_piece,
+            PieceDossier.type,
+        )
+        .join(PieceDossier, PropositionExtraction.piece_id == PieceDossier.id)
+        .join(Personne, PropositionExtraction.personne_id == Personne.id)
+        .where(PropositionExtraction.id == proposition_id),
+        utilisateur,
+    )
+    ligne = session.execute(requete).one_or_none()
+    if ligne is None:
+        raise introuvable("Proposition introuvable.")
+    if ligne.PropositionExtraction.statut != "proposee":
+        # Le double-clic ou le second onglet : la décision est prise, elle
+        # ne se reprend pas ici (le CGP corrige la fiche directement).
+        raise ErreurApi(
+            "deja_traitee", "Cette proposition a déjà été traitée.", 409
+        )
+    return (
+        ligne.PropositionExtraction,
+        ligne.nom_fichier,
+        ligne.type_piece or ligne.type,
+    )
+
+
+_NOM_LU = TypeAdapter(NomPersonne)
+
+
+def _valeur_de_colonne(champ: str, lue: str) -> object:
+    """La valeur lue, aux règles d'une saisie à la main sur la même colonne :
+    un nom lu par l'OCR posé en `setattr` brut n'aurait ni borne, ni ligne
+    unique, ni rognage, quand la fiche refuse tout cela au conseiller. Une
+    lecture inexploitable ne s'écrit pas : 409, et le conseiller corrige la
+    fiche à la main, comme pour une date illisible."""
+    try:
+        if champ == "date_naissance":
+            return date.fromisoformat(lue)
+        if champ in ("nom", "prenom"):
+            return _NOM_LU.validate_python(lue)
+        if champ in ("ville", "code_postal"):
+            if coordonnee_inexploitable(champ, lue) or not lue.strip():
+                raise ValueError(champ)
+            return lue.strip()
+        return lue
+    except (ValueError, ValidationError) as exc:
+        raise ErreurApi(
+            "valeur_invalide",
+            "La date extraite n'est pas une date valide : corrigez la fiche "
+            "à la main."
+            if champ == "date_naissance"
+            else "La valeur extraite n'est pas exploitable : corrigez la "
+            "fiche à la main.",
+            409,
+        ) from exc
+
+
+@router.post(
+    "/propositions-extraction/{proposition_id}/accepter",
+    response_model=ElementProposition,
+)
+def accepter_proposition(
+    proposition_id: uuid.UUID, session: SessionDep, utilisateur: UtilisateurDep
+) -> dict:
+    """La gate : le clic qui écrit. Un champ cible part sur la
+    personne, ou dans le BILAN patrimonial quand le type de la pièce y mène
+    (tout ce qu'un avis d'imposition porte est du bilan) ou quand le champ
+    NOMME son chemin dans `FicheData` (les autres prénoms d'une pièce
+    d'identité) ; un champ d'information est simplement marqué vu."""
+    proposition, nom_fichier, type_piece = _proposition_a_trancher(
+        session, utilisateur, proposition_id
+    )
+    if (
+        proposition.champ == "adresse"
+        and proposition.champ_cible
+        and proposition.valeur_json is not None
+    ):
+        # L'adresse du domicile : elle REMPLACE, elle
+        # n'ajoute pas de ligne. Testée avant la branche des tableaux.
+        _ecrire_adresse(
+            session,
+            utilisateur,
+            personne_du_perimetre(session, utilisateur, proposition.personne_id),
+            proposition.valeur_json,
+        )
+    elif proposition.valeur_json is not None:
+        # Ligne de tableau : on AJOUTE, on ne remplace
+        # jamais. Un relevé d'assurance-vie décrit UN contrat de plus, pas
+        # la totalité du patrimoine financier du client.
+        _ajouter_ligne_au_bilan(
+            session,
+            utilisateur,
+            personne_du_perimetre(session, utilisateur, proposition.personne_id),
+            proposition.champ,
+            proposition.valeur_json,
+        )
+    elif proposition.champ_cible and mistral_ocr.vise_le_bilan(
+        type_piece, proposition.champ
+    ):
+        _ecrire_dans_le_bilan(
+            session,
+            utilisateur,
+            personne_du_perimetre(session, utilisateur, proposition.personne_id),
+            champ_vise(proposition.champ),
+            proposition.valeur,
+        )
+    elif proposition.champ_cible:
+        valeur = _valeur_de_colonne(proposition.champ, proposition.valeur)
+        personne = session.get(Personne, proposition.personne_id)
+        setattr(personne, proposition.champ, valeur)
+        _refleter_dans_le_bilan(
+            session, utilisateur, personne, proposition.champ, proposition.valeur
+        )
+    proposition.statut = "acceptee"
+    proposition.traite_le = datetime.now(timezone.utc)
+    proposition.traite_par = utilisateur.id
+    session.commit()
+    return _element_proposition(proposition, nom_fichier)
+
+
 # Où l'acceptation d'une COLONNE se reflète dans le bilan.
 #
 # Sans reflet, accepter « Date de naissance » écrirait `personne.date_naissance`
@@ -1256,8 +2367,8 @@ def retyper_piece(
 # même sur une case remplie - le clic d'acceptation est un arbitrage explicite,
 # du même rang qu'une saisie sur la fiche, et ne pas écrire livre la colonne au
 # miroir inverse. L'adresse se POSE seulement : elle est COMMUNE au foyer
-# et la pièce d'UNE personne ne doit pas écraser sans confirmation l'adresse que
-# le foyer a saisie.
+# et la pièce d'UNE personne ne doit pas écraser sans confirmation
+# l'adresse que le foyer a saisie.
 _REFLETS_BILAN: dict[str, tuple[str, bool, bool]] = {
     "nom": ("nom", True, True),
     "prenom": ("prenom", True, True),
@@ -1268,3 +2379,48 @@ _REFLETS_BILAN: dict[str, tuple[str, bool, bool]] = {
 }
 
 
+def _refleter_dans_le_bilan(
+    session: SessionSql,
+    utilisateur: Utilisateur,
+    personne: Personne,
+    champ: str,
+    valeur: str,
+) -> None:
+    reflet = _REFLETS_BILAN.get(champ)
+    if reflet is None:
+        return
+    cle, sous_personne1, ecrase = reflet
+    if champ == "date_naissance":
+        # Le bilan porte la date en texte, au format que l'écran affiche
+        # (JJ/MM/AAAA) et que le miroir de la fiche sait relire.
+        annee, mois, jour = valeur.split("-")
+        valeur = f"{jour}/{mois}/{annee}"
+    with bilan_foyer.ecrire_bilan(session, utilisateur, personne) as ecriture:
+        if sous_personne1:
+            bloc = ecriture.donnees.get("personne1")
+            if not isinstance(bloc, dict):
+                bloc = {}
+                ecriture.donnees["personne1"] = bloc
+        else:
+            bloc = ecriture.donnees
+        if ecrase or not str(bloc.get(cle) or "").strip():
+            bloc[cle] = valeur
+
+
+@router.post(
+    "/propositions-extraction/{proposition_id}/refuser",
+    response_model=ElementProposition,
+)
+def refuser_proposition(
+    proposition_id: uuid.UUID, session: SessionDep, utilisateur: UtilisateurDep
+) -> dict:
+    """Refuser ne touche à rien : la valeur reste visible dans l'histoire
+    de la pièce, la fiche ne bouge pas."""
+    proposition, nom_fichier, _type_piece = _proposition_a_trancher(
+        session, utilisateur, proposition_id
+    )
+    proposition.statut = "refusee"
+    proposition.traite_le = datetime.now(timezone.utc)
+    proposition.traite_par = utilisateur.id
+    session.commit()
+    return _element_proposition(proposition, nom_fichier)

@@ -48,10 +48,15 @@ rend `{"jeton", "expire_le"}`. Toutes les autres routes `/api/v1` attendent
 `Authorization: Bearer <jeton>`. La liste des routes est dans `ROUTES.txt`.
 
 Yousign, Google et Mistral sont facultatifs : sans compte Yousign posé dans
-les Réglages du cabinet, sans `GOOGLE_CLIENT_ID` ou sans `MISTRAL_API_KEY`,
-ces gestes se disent désactivés et le reste fonctionne. Mistral lit les
-pièces de conformité du cabinet (`app/services/ia/`, une seule porte
-d'envoi, plafond de coût par cabinet et par jour, journal `appel_ia`).
+les Réglages du cabinet, sans `GOOGLE_CLIENT_ID`, ou sans clé Mistral (saisie
+dans Réglages, repli `MISTRAL_API_KEY`), ces gestes se disent désactivés et
+le reste fonctionne ; les routes de l'IA répondent alors 409
+`mistral_non_configure`. Mistral analyse les rendez-vous
+(`app/routers/analyse_rdv.py`, `app/services/analyse_rdv/`), lit les pièces
+client (`app/services/lecture_pieces/`, propositions dans
+`app/routers/depot.py`) et les pièces de conformité du cabinet. Une seule
+porte d'envoi (`app/services/ia/`), plafond de coût par cabinet et par jour,
+journal `appel_ia`, consommation estimée dans Réglages.
 
 Tâches périodiques (à poser en cron si besoin) : `python -m app.envoyer_emails`
 (mails programmés), `python -m app.relire_agendas`, `python -m

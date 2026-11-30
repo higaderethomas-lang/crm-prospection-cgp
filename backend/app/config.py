@@ -55,10 +55,12 @@ class Reglages(BaseSettings):
     google_client_secret: str | None = None
     google_redirect_uri: str | None = None
 
-    # Clé API Mistral (secret), FACULTATIVE : lecture des pièces de la
-    # conformité du cabinet par IA (OCR puis extraction de champs,
-    # `app/services/mistral_ocr.py`). Vide : la lecture passe en saisie
-    # manuelle et « Vérifier par IA » se dit désactivé. Jamais dans le dépôt,
+    # Clé API Mistral (secret), FACULTATIVE, en REPLI : la clé saisie dans
+    # Réglages (chiffrée en base, `app/services/cle_mistral.py`) fait foi ;
+    # celle-ci ne sert que tant qu'aucune ligne n'existe en base. Elle sert
+    # l'analyse des rendez-vous, la lecture des pièces client et des pièces du
+    # cabinet (`app/services/mistral_ocr.py`). Sans clé : les gestes IA se
+    # disent désactivés, le reste se saisit à la main. Jamais dans le dépôt,
     # jamais côté front. Point d'accès européen seul, endpoints sans état.
     # Avant toute donnée client réelle : un contrat avec le fournisseur qui
     # couvre le traitement (DPA, Zero Data Retention).

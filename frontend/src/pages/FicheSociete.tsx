@@ -47,6 +47,8 @@ import { MenuActionsFiche } from "@/components/crm/MenuActionsFiche";
 import { useAncreSection } from "@/hooks/useAncreSection";
 import { GRILLE_FICHE, MenuFiche, RANGEE_FICHE } from "@/components/crm/MenuFiche";
 import { RendezVousSection } from "@/components/crm/RendezVousSection";
+import { BandeauPropositions } from "@/components/crm/BandeauPropositions";
+import { BandeauPropositionsPieces } from "@/components/crm/BandeauPropositionsPieces";
 import { JournalSection } from "@/components/crm/JournalSection";
 import { AtelierDER } from "@/components/crm/AtelierDER";
 import { DossierReglementaireSection } from "@/components/crm/DossierReglementaireSection";
@@ -782,8 +784,13 @@ export default function FicheSociete() {
           {sectionActive === "journal" && <JournalSection personneId={id!} />}
           {sectionActive === "societe-identite" && (
             <>
-              {/* L'identité et la qualification de la société. */}
+              {/* L'identité et la qualification de la société. L'analyse
+                  d'un rendez-vous de société a son propre extracteur : ce
+                  qu'elle n'a pas pu écrire (champ déjà saisi, parole
+                  incertaine) s'arbitre ICI, dans l'onglet où le champ se
+                  corrige. Le bandeau ne rend rien quand il n'a rien. */}
               <fieldset disabled={!ecritureDossier} className="min-w-0 space-y-5">
+                <BandeauPropositions personneId={id!} section="societe-identite" morale />
                 {ligneAudit === "lue" && (
                   <CarteQualification
                     societeAudit={societeAudit} nomDetenteur={nomDetenteur}
@@ -799,6 +806,7 @@ export default function FicheSociete() {
           )}
           {sectionActive === "societe-bilan" && (
             <fieldset disabled={!ecritureDossier} className="min-w-0 space-y-5">
+              <BandeauPropositions personneId={id!} section="societe-bilan" morale />
               {/* Les exercices ne se saisissent que s'il y a une ligne
                   d'audit où les ranger. Sans elle, l'onglet était une page
                   vide : l'état vide dit pourquoi et le geste. */}
@@ -822,6 +830,7 @@ export default function FicheSociete() {
               la trésorerie est l'actif de la société, les dettes son passif. */}
           {sectionActive === "societe-actifs" && (
             <fieldset disabled={!ecritureDossier} className="min-w-0 space-y-5">
+              <BandeauPropositions personneId={id!} section="societe-actifs" morale />
               {/* Les exercices ne s'y affichent pas, mais le matelas de sécurité du
                   dernier exercice clos éclaire l'excédent à réorienter. */}
               <BilanEntreprise
@@ -840,11 +849,13 @@ export default function FicheSociete() {
           )}
           {sectionActive === "societe-passifs" && (
             <fieldset disabled={!ecritureDossier} className="min-w-0 space-y-5">
+              <BandeauPropositions personneId={id!} section="societe-passifs" morale />
               <BilanEntreprise partie="passifs" donnees={donnees} poser={poser} />
             </fieldset>
           )}
           {sectionActive === "societe-objectifs" && (
             <fieldset disabled={!ecritureDossier} className="min-w-0 space-y-5">
+              <BandeauPropositions personneId={id!} section="societe-objectifs" morale />
               <ObjectifsOperation donnees={donnees} poser={poser} />
               {/* Seulement si une ligne d'audit existe où les ranger ; sinon
                   l'état vide, DANS sa carte (et non sous la carte
@@ -865,6 +876,9 @@ export default function FicheSociete() {
               {/* Un bénéficiaire entendu en rendez-vous ne devient JAMAIS
                   une fiche tout seul : il arrive ici en proposition, et
                   « Créer la fiche » fait naître la personne et sa liaison. */}
+              <BandeauPropositions
+                personneId={id!} section="societe-beneficiaires" morale
+              />
               {/* LES PARTIES PRENANTES : le dirigeant,
                   puis les bénéficiaires effectifs. */}
               {/* Rien tant que le dirigeant se lit : pas de faux « aucun
@@ -883,6 +897,9 @@ export default function FicheSociete() {
           )}
           {sectionActive === "conformite-client" && (
             <>
+              {/* Les propositions à arbitrer de la section, au-dessus. */}
+              <BandeauPropositions personneId={id!} section="questionnaires" morale />
+              <BandeauPropositionsPieces personneId={id!} section="questionnaires" />
               {/* Le même onglet que sur la fiche physique : la carte
                   Documents (sans bilan, une société n'en a pas). */}
               <div className="space-y-5">

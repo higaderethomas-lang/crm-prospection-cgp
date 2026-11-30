@@ -132,3 +132,8 @@ export function cheminFicheDepuis(
  *  configurée ». Nomme l'onglet ET la rubrique (garde
  *  `liens-reglages-nomment-leur-onglet`). */
 export const LIEN_REGLAGES_YOUSIGN = "/reglages?section=compte&rubrique=signature-electronique";
+
+/** Réglages, onglet Compte, rubrique « Clés API » : où poser la clé Mistral
+ *  qui allume l'analyse des rendez-vous et la lecture des pièces. Nomme
+ *  l'onglet ET la rubrique (garde `liens-reglages-nomment-leur-onglet`). */
+export const LIEN_REGLAGES_IA = "/reglages?section=compte&rubrique=cles-api";

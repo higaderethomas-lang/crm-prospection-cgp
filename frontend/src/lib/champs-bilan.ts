@@ -42,6 +42,25 @@ export type SectionBilan =
   | "societe-objectifs"
   | "societe-beneficiaires";
 
+/** Nom de chaque section, pour les écrans qui RENVOIENT vers elle (le
+ *  compteur de propositions de la section des pièces). Repris du menu de la
+ *  fiche, abrégé : « État civil & Famille » s'y lit « État civil ». */
+export const LIBELLES_SECTION_BILAN: Record<SectionBilan, string> = {
+  "etat-civil": "État civil",
+  patrimoine: "Patrimoine",
+  "revenus-charges": "Revenus",
+  charges: "Charges",
+  fiscalite: "Fiscalité",
+  objectifs: "Objectifs",
+  questionnaires: "Questionnaires",
+  "societe-identite": "Identité & fiscalité",
+  "societe-bilan": "Bilan entreprise",
+  "societe-actifs": "Actifs",
+  "societe-passifs": "Passifs",
+  "societe-objectifs": "Objectifs de l'opération",
+  "societe-beneficiaires": "Parties prenantes",
+};
+
 
 /* Sous-champs de personne1 / personne2 (PersonneData). Le revenu annuel et
    la situation professionnelle se saisissent dans l'état civil (carte
@@ -264,7 +283,7 @@ for (const suffixe of Object.keys(LIBELLES_QUESTIONNAIRE)) {
  *  charge structurée de la proposition qui porte de quoi créer la personne
  *  à la confirmation. Même chaîne que `application.CHAMP_BENEFICIAIRE`
  *  côté serveur. */
-const CHAMP_BENEFICIAIRE = "beneficiairesEffectifs";
+export const CHAMP_BENEFICIAIRE = "beneficiairesEffectifs";
 
 const SECTION_PAR_CHAMP_SOCIETE: Record<string, SectionBilan> = {
   codeApe: "societe-identite",
@@ -400,4 +419,14 @@ export function valeurLisible(
   if (valeur === "true") return "Oui";
   if (valeur === "false") return "Non";
   return valeur;
+}
+
+/* Repli assumé, différent des rendez-vous : une proposition dont le front
+   ne connaît pas encore le champ tombe dans l'état civil (les pièces
+   d'identité y écrivent toutes), affichée en clé brute. Le back, lui, sait écrire la colonne : la
+   cacher ferait perdre la valeur sans que personne ne le voie.
+   Exportée : le compteur de la section des pièces range les propositions
+   par la MÊME règle, sinon il annoncerait une section vide. */
+export function sectionProposition(champ: string): SectionBilan {
+  return sectionDuChampBilan(champ) ?? "etat-civil";
 }

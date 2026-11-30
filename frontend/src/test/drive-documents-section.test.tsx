@@ -17,6 +17,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { DriveDocumentsSection } from "@/components/crm/DriveDocumentsSection";
 import * as apiBaseClient from "@/lib/api-base-client";
+import * as apiDepot from "@/lib/api-lien-depot";
 import * as apiReglementaire from "@/lib/api-reglementaire";
 import type { Piece } from "@/lib/api-base-client";
 import type { DocumentGenere } from "@/lib/api-reglementaire";
@@ -93,6 +94,7 @@ beforeEach(() => {
   vi.spyOn(apiBaseClient, "listerPieces").mockResolvedValue({ elements: [] } as never);
   vi.spyOn(apiReglementaire, "listerDocumentsGeneres").mockResolvedValue({ elements: [] });
   // Le dossier des pièces porte le compteur des propositions.
+  vi.spyOn(apiDepot, "listerPropositionsPieces").mockResolvedValue({ elements: [] });
   // Et son référentiel de types, lu sur l'API.
   vi.spyOn(apiBaseClient, "listerTypesPieceDepot").mockResolvedValue({ elements: [] });
 });

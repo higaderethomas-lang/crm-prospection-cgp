@@ -8,9 +8,12 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { PiecesDossierSection } from "@/components/crm/PiecesDossierSection";
+import { FournisseurPresentation } from "@/components/commun/ModePresentation";
 import * as apiBaseClient from "@/lib/api-base-client";
 import { ApiError } from "@/lib/api";
+import * as apiDepot from "@/lib/api-lien-depot";
 import type { Piece } from "@/lib/api-base-client";
+import type { PropositionPiece } from "@/lib/api-lien-depot";
 
 const toastErreur = vi.fn();
 const toastSucces = vi.fn();
@@ -44,6 +47,21 @@ function piece(surcharges: Partial<Piece> = {}): Piece {
   };
 }
 
+function proposition(surcharges: Partial<PropositionPiece> = {}): PropositionPiece {
+  return {
+    id: "prop1",
+    piece_id: "piece1",
+    nom_fichier: "cni.pdf",
+    champ: "date_naissance",
+    champ_cible: true,
+    valeur: "1894-05-08",
+    statut: "proposee",
+    cree_le: "2026-08-17T09:00:00Z",
+    traite_le: null,
+    ...surcharges,
+  };
+}
+
 /** Extrait du référentiel servi par `GET /referentiel/pieces-depot`, dans
  *  l'ordre du serveur (pas alphabétique : l'écran trie). */
 const TYPES_SERVIS: apiBaseClient.TypePieceDepot[] = [
@@ -59,6 +77,7 @@ beforeEach(() => {
   toastSucces.mockClear();
   // La section porte le compteur des propositions à trancher.
   // Sans propositions, elle rend exactement ce qu'elle rendait avant.
+  vi.spyOn(apiDepot, "listerPropositionsPieces").mockResolvedValue({ elements: [] });
   // Le référentiel des pièces est servi par l'API : plus
   // de copie front.
   vi.spyOn(apiBaseClient, "listerTypesPieceDepot").mockResolvedValue({ elements: TYPES_SERVIS });
@@ -469,6 +488,67 @@ describe("PiecesDossierSection", () => {
 /* La section des pièces dit ce qu'il reste à
    trancher et emmène le CGP là où ça se tranche (la section du bilan), le
    seul endroit où les propositions s'affichent. */
+describe("PiecesDossierSection : compteur des propositions à trancher", () => {
+  it("compte les propositions en attente et ancre vers leur section", async () => {
+    vi.spyOn(apiBaseClient, "listerPieces").mockResolvedValue({ elements: [piece()] });
+    vi.spyOn(apiDepot, "listerPropositionsPieces").mockResolvedValue({
+      elements: [
+        proposition(),
+        proposition({ id: "prop2", champ: "ville", valeur: "Lyon" }),
+        // Déjà tranchée : elle ne compte plus.
+        proposition({ id: "prop3", champ: "prenom", statut: "acceptee" }),
+      ],
+    });
+    const aller = vi.fn();
+    renderAvecQuery(
+      <PiecesDossierSection personneId="p1" allerALaSection={aller} />,
+    );
+
+    expect(await screen.findByText("2 propositions à trancher")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "État civil" }));
+
+    expect(aller).toHaveBeenCalledWith("etat-civil");
+  });
+
+  /* Le Drive se montre en « Présentation client » ; les propositions de la
+     lecture des pièces sont un arbitrage interne. */
+  it("en « Présentation client » : pas de compteur des propositions", async () => {
+    vi.spyOn(apiBaseClient, "listerPieces").mockResolvedValue({ elements: [piece()] });
+    const propositions = vi.spyOn(apiDepot, "listerPropositionsPieces").mockResolvedValue({
+      elements: [proposition(), proposition({ id: "prop2", champ: "ville", valeur: "Lyon" })],
+    });
+    renderAvecQuery(
+      <FournisseurPresentation actif><PiecesDossierSection personneId="p1" allerALaSection={vi.fn()} /></FournisseurPresentation>,
+    );
+    await screen.findByRole("button", { name: /Pièces du dossier client/ });
+    await waitFor(() => expect(propositions).not.toHaveBeenCalled());
+    expect(screen.queryByText(/propositions? à trancher/)).toBeNull();
+  });
+
+  it("une seule proposition : le compteur reste au singulier", async () => {
+    vi.spyOn(apiBaseClient, "listerPieces").mockResolvedValue({ elements: [piece()] });
+    vi.spyOn(apiDepot, "listerPropositionsPieces").mockResolvedValue({
+      elements: [proposition()],
+    });
+    renderAvecQuery(<PiecesDossierSection personneId="p1" />);
+    await ouvrirLeDossier();
+
+    expect(await screen.findByText("1 proposition à trancher")).toBeInTheDocument();
+  });
+
+  it("aucune proposition en attente : aucun compteur", async () => {
+    vi.spyOn(apiBaseClient, "listerPieces").mockResolvedValue({ elements: [piece()] });
+    vi.spyOn(apiDepot, "listerPropositionsPieces").mockResolvedValue({
+      elements: [proposition({ statut: "refusee" })],
+    });
+    renderAvecQuery(<PiecesDossierSection personneId="p1" />);
+    await ouvrirLeDossier();
+
+    await screen.findByText(/cni\.pdf/);
+    expect(screen.queryByText(/à trancher/)).not.toBeInTheDocument();
+  });
+});
+
 describe("PiecesDossierSection : types de pièce", () => {
   it("le sélecteur de dépôt propose les types servis par l'API, triés", async () => {
     /* La liste venait d'une copie front du référentiel, qui avait déjà

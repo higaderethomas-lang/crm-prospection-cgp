@@ -25,10 +25,9 @@ MAJORATION_ENDPOINT_UE = 1.1
 PRIX_PAR_MTOK_USD: dict[str, tuple[float, float]] = {
     "mistral-large-2512": (0.5 * MAJORATION_ENDPOINT_UE, 1.5 * MAJORATION_ENDPOINT_UE),
 }
-# L'OCR se facture à la page.
+# L'OCR se facture à la page, la transcription à la minute d'audio.
 PRIX_PAR_PAGE_USD: dict[str, float] = {"mistral-ocr-4-1": 0.004 * MAJORATION_ENDPOINT_UE}
-# Aucun modèle facturé à la minute d'audio dans cette application.
-PRIX_PAR_MINUTE_USD: dict[str, float] = {}
+PRIX_PAR_MINUTE_USD: dict[str, float] = {"voxtral-mini-2602": 0.003 * MAJORATION_ENDPOINT_UE}
 
 
 def modeles_connus() -> frozenset[str]:

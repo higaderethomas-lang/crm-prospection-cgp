@@ -49,6 +49,14 @@ class Moi(BaseModel):
     # responsable conformité : le tableau de bord lui montre alors le
     # cabinet, pas un « Mon pipe » toujours vide. Posé par le routeur.
     porte_un_portefeuille: bool = False
+    # Vrai quand une clé Mistral est active (en base, ou `MISTRAL_API_KEY` en
+    # repli) : sans elle, le front dit les gestes IA désactivés et renvoie
+    # vers Réglages. Jamais la clé. Posé par le routeur.
+    ia_disponible: bool = False
+    # Vrai pour l'admin groupe et le titulaire d'un cabinet : ils saisissent
+    # la clé Mistral dans Réglages (`auth.peut_regler_ia`). Posé par le
+    # routeur.
+    peut_regler_ia: bool = False
 
 
 class Conseiller(BaseModel):

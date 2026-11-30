@@ -67,6 +67,10 @@ _RESTE_MINIMAL_S = 1.0
 BUDGET_LECTURE_DE_PIECE = (150.0, 120.0)
 # OCR d'un fichier du dépôt groupé de la conformité : sa panne n'arrête pas le dépôt.
 BUDGET_OCR_DE_RANGEMENT = (60.0, 45.0)
+# Transcription d'un enregistrement de rendez-vous (25 Mo au plus, `analyse_rdv`) : un
+# seul appel, long, que rejouer ferait repayer en entier. 120 s par essai coupaient déjà
+# un enregistrement long, et le relançaient jusqu'à huit fois ; 300 s, une fois.
+BUDGET_TRANSCRIPTION_AUDIO = (300.0, 300.0)
 
 
 @contextmanager

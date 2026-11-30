@@ -10,11 +10,12 @@
  * s'affiche pas.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { PiecesDossierSection } from "@/components/crm/PiecesDossierSection";
 import * as apiBaseClient from "@/lib/api-base-client";
+import * as apiLienDepot from "@/lib/api-lien-depot";
 import type { Piece, VerdictPiece } from "@/lib/api-base-client";
 
 function renderAvecQuery(ui: React.ReactElement) {
@@ -67,6 +68,7 @@ beforeEach(() => {
   // La section porte aussi le bandeau des champs extraits d'une pièce.
   // Ces tests ne jugent que les verdicts : aucune proposition, le
   // bandeau reste absent.
+  vi.spyOn(apiLienDepot, "listerPropositionsPieces").mockResolvedValue({ elements: [] });
   vi.spyOn(apiBaseClient, "listerTypesPieceDepot").mockResolvedValue({
     elements: [
       { id: "piece_identite", libelle: "Pièce d'identité", libelle_client: "Votre pièce d'identité", requis: true },
@@ -283,3 +285,20 @@ describe("Bandeau de tête", () => {
 
 // Le bouton d'analyse : une pièce déposée avant les contrôles, ou déposée
 // par le CGP, se relit à la demande.
+describe("bouton d'analyse d'une pièce", () => {
+  it("relance la lecture et annonce les propositions à trancher", async () => {
+    const analyser = vi
+      .spyOn(apiLienDepot, "analyserPiece")
+      .mockResolvedValue({ elements: [{ id: "p1" }, { id: "p2" }] as never });
+    await servir(piece({ nom_fichier: "cni.pdf", analyse_le: null }));
+
+    fireEvent.click(await screen.findByTitle("Analyser cni.pdf"));
+
+    await waitFor(() => expect(analyser).toHaveBeenCalledWith("piece1"));
+  });
+
+  it("pièce déjà contrôlée : le bouton propose de la relire", async () => {
+    await servir(piece({ nom_fichier: "cni.pdf", analyse_le: "2026-08-17T09:00:00Z" }));
+    expect(await screen.findByTitle("Relire cni.pdf")).toBeInTheDocument();
+  });
+});

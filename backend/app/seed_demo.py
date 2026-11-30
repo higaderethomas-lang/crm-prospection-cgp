@@ -25,6 +25,8 @@ donnée réelle. Refuse toute base non locale (`exiger_base_locale`).
 """
 
 import uuid
+
+import sqlalchemy as sa
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
@@ -34,6 +36,7 @@ from sqlalchemy.orm import Session as SessionSql
 from app.auth import hacher_mot_de_passe
 from app.db import Session, exiger_base_locale
 from app.models.activite import AppelLead, Potentiel, RendezVous
+from app.models.analyse_rdv import AnalyseRdv, PropositionTranscript
 from app.models.conformite_cabinet import Assureur, PieceCabinet
 from app.models.crm import BeneficiaireEffectif, FichePatrimoniale, Opportunite, Personne
 from app.models.organisation import Cabinet, Reseau, Utilisateur, UtilisateurCabinet
@@ -524,6 +527,62 @@ def _signatures(session: SessionSql, maintenant: datetime) -> int:
     return creees
 
 
+# Une analyse IA de rendez-vous déjà faite sur le bilan de Pierre Martin : ce
+# qui attend le conseiller (une valeur à confirmer, un conflit avec le bilan).
+# Aucun appel à l'IA : l'analyse est posée telle qu'elle aurait été rendue.
+TRANSCRIPT_DEMO = (
+    "Conseiller : on fait le point sur vos revenus. Client : ma rémunération de "
+    "gérance est passée à 130 000 euros cette année. On paie à peu près "
+    "14 000 euros d'impôt sur le revenu. Ce qu'on veut, c'est préparer la "
+    "retraite et aider les enfants pour leurs études."
+)
+RESUME_DEMO = (
+    "Hausse de la rémunération de gérance (130 000 euros annoncés), impôt sur "
+    "le revenu d'environ 14 000 euros. Objectifs : retraite, études des enfants."
+)
+
+
+def _analyse_rdv(session: SessionSql, maintenant: datetime) -> int:
+    if session.get(AnalyseRdv, _id(700)) is not None:
+        return 0
+    personne_id = _id(50)
+    rendez_vous = session.execute(
+        sa.select(RendezVous)
+        .join(Opportunite, Opportunite.id == RendezVous.opportunite_id)
+        .where(Opportunite.personne_id == personne_id)
+        .limit(1)
+    ).scalar_one_or_none()
+    fiche = session.get(FichePatrimoniale, personne_id)
+    if rendez_vous is None or fiche is None:
+        return 0
+    session.add(
+        AnalyseRdv(
+            id=_id(700), rendez_vous_id=rendez_vous.id, personne_id=personne_id,
+            transcript=TRANSCRIPT_DEMO, resume=RESUME_DEMO, cree_le=maintenant,
+            cree_par=ID_UTILISATEUR,
+        )
+    )
+    session.flush()
+    # `a_confirmer` : le champ était vide, la valeur estimée y est écrite.
+    fiche.donnees = {**fiche.donnees, "impotRevenu": "14000"}
+    session.add_all([
+        PropositionTranscript(
+            id=_id(701), analyse_id=_id(700), personne_id=personne_id,
+            champ="impotRevenu", valeur="14000", certitude="approximatif",
+            statut="a_confirmer",
+            citation="On paie à peu près 14 000 euros d'impôt sur le revenu.",
+        ),
+        PropositionTranscript(
+            id=_id(702), analyse_id=_id(700), personne_id=personne_id,
+            champ="personne1.revenuAnnuel", valeur="130000", certitude="affirme",
+            statut="conflit", valeur_actuelle="120 000",
+            citation="ma rémunération de gérance est passée à 130 000 euros cette année.",
+        ),
+    ])
+    session.flush()
+    return 1
+
+
 def semer(session: SessionSql) -> dict[str, int]:
     maintenant = datetime.now(timezone.utc)
     _socle(session)
@@ -533,6 +592,7 @@ def semer(session: SessionSql) -> dict[str, int]:
         "societes": _societes(session),
         "pieces_cabinet": _conformite_cabinet(session, maintenant),
         "enveloppes": _signatures(session, maintenant),
+        "analyses_rdv": _analyse_rdv(session, maintenant),
     }
 
 
@@ -544,7 +604,8 @@ def main() -> None:
     print(
         f"Démo prête : {bilan['leads']} lead(s), {bilan['prospects']} prospect(s), "
         f"{bilan['societes']} société(s), {bilan['pieces_cabinet']} pièce(s) cabinet, "
-        f"{bilan['enveloppes']} enveloppe(s) de signature créés. "
+        f"{bilan['enveloppes']} enveloppe(s) de signature, "
+        f"{bilan['analyses_rdv']} analyse(s) de rendez-vous créés. "
         f"Connexion : {EMAIL_DEMO} / {MOT_DE_PASSE_DEMO}"
     )
 

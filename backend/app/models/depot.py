@@ -161,3 +161,81 @@ class SoumissionDepot(Base):
     )
 
 
+
+
+STATUT_PROPOSITION_EXTRACTION = sa.Enum(
+    "proposee", "acceptee", "refusee", name="statut_proposition_extraction"
+)
+
+COMMENTAIRE_PROPOSITION_EXTRACTION = (
+    "Champ extrait d'une pièce déposée (règle locale ou OCR Mistral). La "
+    "lecture PROPOSE, le CGP VALIDE une à une : rien ne s'écrit sur personne "
+    "sans un clic, sauf les champs que la bande de lecture automatique d'une "
+    "pièce d'identité vérifie, posés dans une case vide. Une re-analyse "
+    "remplace les propositions non traitées."
+)
+
+
+class PropositionExtraction(Base):
+    __tablename__ = "proposition_extraction"
+    __table_args__ = (
+        sa.Index("ix_proposition_extraction_personne_id", "personne_id"),
+        sa.Index("ix_proposition_extraction_piece_id", "piece_id"),
+        {"comment": COMMENTAIRE_PROPOSITION_EXTRACTION},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        sa.Uuid, primary_key=True, server_default=sa.text("gen_random_uuid()")
+    )
+    piece_id: Mapped[uuid.UUID] = mapped_column(
+        sa.Uuid,
+        sa.ForeignKey("piece_dossier.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="La pièce analysée. CASCADE : une pièce purgée emporte ses "
+        "propositions, une proposition sans pièce ne se vérifie plus.",
+    )
+    personne_id: Mapped[uuid.UUID] = mapped_column(
+        sa.Uuid,
+        sa.ForeignKey("personne.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="Dénormalisé depuis la pièce : la fiche liste par personne.",
+    )
+    champ: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        comment="Nom du champ extrait (nom, prenom, date_naissance, ville, "
+        "code_postal, adresse, date_expiration, date_document) ou clé du "
+        "bilan en dot-path (personne1.lieuNaissance, impotRevenu...).",
+    )
+    champ_cible: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        server_default=sa.false(),
+        comment="Vrai : l'acceptation écrit le champ sur la fiche. Faux : "
+        "information seule, gardée pour l'histoire de la pièce (l'année des "
+        "revenus d'un avis) et jamais servie au CGP.",
+    )
+    valeur: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    valeur_json: Mapped[dict | None] = mapped_column(
+        postgresql.JSONB(),
+        nullable=True,
+        comment=(
+            "Ligne à AJOUTER à un tableau de FicheData (placementsFinanciers, "
+            "creditsEnCours, societes) à l'acceptation, ou morceaux de "
+            "l'adresse lue {adresse, codePostal, ville} qui REMPLACENT "
+            "l'adresse du domicile. Nul sur une proposition scalaire, qui "
+            "écrit `valeur` dans un champ."
+        ),
+    )
+    statut: Mapped[str] = mapped_column(
+        STATUT_PROPOSITION_EXTRACTION, nullable=False, server_default="proposee"
+    )
+    cree_le: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    traite_le: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True
+    )
+    traite_par: Mapped[uuid.UUID | None] = mapped_column(
+        sa.Uuid, sa.ForeignKey("utilisateur.id"), nullable=True
+    )

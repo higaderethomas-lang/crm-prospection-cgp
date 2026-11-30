@@ -10,7 +10,7 @@ from decimal import Decimal
 from typing import Any
 
 import sqlalchemy as sa
-from fastapi import APIRouter, File, Form, Query, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, Query, Response, UploadFile
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SessionSql
 from sqlalchemy.orm import aliased
@@ -68,9 +68,11 @@ from app.schemas.fiche_personne import (
     SocieteBeneficiaire,
     SocieteLiee,
 )
+from app.routers.depot import analyser_au_depot, analyser_en_fond
 from app.services import (
     reglementaire,
     controle_depot,
+    mistral_ocr,
     depot_fichier,
     bilan_foyer,
     conformite_pieces,
@@ -1974,6 +1976,7 @@ def televerser_piece(
     type: str = Form(...),
     fichier: UploadFile = File(...),
     type_piece: str | None = Form(None),
+    taches: BackgroundTasks = None,  # type: ignore[assignment]
 ) -> dict:
     # Périmètre avant toute écriture (base ou Storage) : le 404 hors périmètre
     # sort sans écriture ni appel Storage. Ceci ne protège PAS contre
@@ -2072,8 +2075,8 @@ def televerser_piece(
     lisible = mime != "application/pdf" or lecture_pdf_bornee(contenu)
 
     # À partir d'ici, ce que le portail fait au dépôt du client
-    # (`routers/depot.deposer_piece`) : les verdicts de contrôle, puis les
-    # relances. Le contenu n'est pas lu au-delà du contrôle de la pièce.
+    # (`routers/depot.deposer_piece`) : les verdicts de contrôle, les
+    # relances, puis la lecture de la pièce.
     if lisible:
         verdicts = controle_depot.persister_verdicts(session, piece, contenu)
     else:
@@ -2082,7 +2085,17 @@ def televerser_piece(
     # Les relances, APRÈS les verdicts : la campagne se juge sur le type fin
     # de la pièce.
     relances_pieces.annuler_si_dossier_complet(session, personne_id)
+    # La lecture, sans un octet de réseau : le conseiller attend sa réponse.
+    # Ce que la règle a lu est déjà là quand la fiche se rafraîchit.
+    deja_lue = lisible and analyser_au_depot(session, piece, contenu, utilisateur)
     session.commit()
+
+    # Ce que la règle n'a pas lu part à l'OCR APRÈS la réponse, même régime
+    # que le portail : le conseiller n'attend pas une passe qui dure des
+    # dizaines de secondes, elle arrive dans la minute. Rien n'est programmé
+    # sans clé Mistral, ni pour une pièce illisible dans la borne.
+    if taches is not None and lisible and not deja_lue and mistral_ocr.configure():
+        taches.add_task(analyser_en_fond, piece.id, contenu)
 
     return _element_piece(
         piece,

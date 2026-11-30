@@ -1,19 +1,31 @@
 """Réglages d'un utilisateur connecté : signature et modèles
-de mails, hypothèses du bilan (cabinet et plateforme)."""
+de mails, hypothèses du bilan (cabinet et plateforme), clé Mistral de
+l'installation et consommation de l'IA."""
 
 import logging
 import uuid
+from datetime import datetime, timezone
 
 import sqlalchemy as sa
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from sqlalchemy.orm import Session as SessionSql
 
-from app.auth import UtilisateurDep, exiger_master
+from app.auth import (
+    UtilisateurDep,
+    cabinets_visibles,
+    est_titulaire,
+    exiger_master,
+    exiger_reglage_ia,
+)
 from app.db import SessionDep
 from app.erreurs import ErreurApi, introuvable
 from app.models.emails import ImageSignature
-from app.models.organisation import Utilisateur
+from app.models.organisation import Cabinet, Utilisateur
+from app.models.plateforme import ParametrePlateforme
 from app.schemas.reglages import (
+    ConsommationIA,
+    EtatCleMistral,
+    PoserCleMistralCorps,
     ModeleMail,
     PoserModeleCorps,
     PoserSignatureCorps,
@@ -22,6 +34,8 @@ from app.schemas.reglages import (
     SignatureStructureeCorps,
 )
 from app.services import (
+    chiffrement,
+    cle_mistral,
     conformite,
     mentions_legales,
     parametres_bilan,
@@ -31,9 +45,164 @@ from app.services import (
     templates_mails,
 )
 
+from app.services.horloge import maintenant_paris
+from app.services.ia import consommation as consommation_ia
+
 logger = logging.getLogger("crm.reglages")
 
 router = APIRouter()
+
+
+# --- Clé Mistral de l'installation : admin groupe ou titulaire --------------
+
+
+def _ligne_mistral(session):
+    ligne = cle_mistral.lire_ligne(session)
+    if ligne is None:
+        ligne = ParametrePlateforme(service=cle_mistral.SERVICE)
+        session.add(ligne)
+    return ligne
+
+
+def _verifier_ou_503(cle: str) -> bool:
+    try:
+        return cle_mistral.verifier_cle(cle)
+    except cle_mistral.MistralIndisponible:
+        raise ErreurApi(
+            "mistral_indisponible",
+            "Mistral est momentanément indisponible. Réessayez plus tard.",
+            503,
+        )
+
+
+def _etat_mistral(session: SessionSql) -> dict:
+    return {**cle_mistral.etat_cle(session), "repli_env": cle_mistral.repli_env_actif(session)}
+
+
+@router.get("/reglages/mistral", response_model=EtatCleMistral)
+def lire_cle_mistral(session: SessionDep, utilisateur: UtilisateurDep) -> dict:
+    exiger_reglage_ia(session, utilisateur)
+    return _etat_mistral(session)
+
+
+@router.put("/reglages/mistral", response_model=EtatCleMistral)
+def poser_cle_mistral(
+    corps: PoserCleMistralCorps, session: SessionDep, utilisateur: UtilisateurDep
+) -> dict:
+    """Vérifiée avant d'être écrite : jamais de clé fausse stockée."""
+    exiger_reglage_ia(session, utilisateur)
+    if not _verifier_ou_503(corps.cle_api):
+        raise ErreurApi(
+            "cle_mistral_invalide",
+            "Cette clé Mistral a été refusée. Vérifiez qu'elle est correcte.",
+            422,
+        )
+    ligne = _ligne_mistral(session)
+    ligne.valeur_chiffree = chiffrement.chiffrer(corps.cle_api)
+    ligne.pose_le = datetime.now(timezone.utc)
+    ligne.erreur_le = None
+    session.commit()
+    return _etat_mistral(session)
+
+
+@router.delete("/reglages/mistral", status_code=204)
+def supprimer_cle_mistral(session: SessionDep, utilisateur: UtilisateurDep) -> Response:
+    """Vide la ligne sans la retirer : une ligne vidée coupe Mistral, sans
+    repli sur l'environnement (« supprimer = débrancher »)."""
+    exiger_reglage_ia(session, utilisateur)
+    ligne = _ligne_mistral(session)
+    ligne.valeur_chiffree = None
+    ligne.pose_le = None
+    ligne.erreur_le = None
+    session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/reglages/mistral/test", response_model=EtatCleMistral)
+def tester_cle_mistral(session: SessionDep, utilisateur: UtilisateurDep) -> dict:
+    """Appel réel et léger (liste des modèles). Un refus se garde : la clé
+    passe « en erreur » jusqu'au prochain test réussi ou à son remplacement."""
+    exiger_reglage_ia(session, utilisateur)
+    ligne = cle_mistral.lire_ligne(session)
+    cle = cle_mistral.dechiffrer_cle(ligne)
+    if cle is None:
+        raise ErreurApi("mistral_non_configure", "Aucune clé Mistral enregistrée.", 409)
+    if _verifier_ou_503(cle):
+        ligne.erreur_le = None
+        session.commit()
+    else:
+        cle_mistral._marquer_refusee_dans(session, cle)
+    return _etat_mistral(session)
+
+
+@router.get("/reglages/mistral/valeur")
+def reveler_cle_mistral(
+    response: Response, session: SessionDep, utilisateur: UtilisateurDep
+) -> dict:
+    """L'œil de l'écran : jamais en cache, et chaque révélation se trace :
+    qui et quand, jamais la valeur."""
+    exiger_reglage_ia(session, utilisateur)
+    cle = cle_mistral.dechiffrer_cle(cle_mistral.lire_ligne(session))
+    if cle is None:
+        raise ErreurApi("mistral_non_configure", "Aucune clé Mistral enregistrée.", 409)
+    response.headers["Cache-Control"] = "no-store"
+    logger.info("cle_mistral_revelee par %s", utilisateur.email)
+    return {"cle_api": cle}
+
+
+def _administre_le_cabinet(
+    session: SessionSql, utilisateur: Utilisateur, cabinet_id: uuid.UUID
+) -> bool:
+    """L'admin groupe, ou le titulaire de CE cabinet."""
+    return utilisateur.role_global == "admin_groupe" or est_titulaire(
+        session, utilisateur.id, cabinet_id
+    )
+
+
+@router.get("/reglages/ia/consommation", response_model=ConsommationIA)
+def lire_consommation_ia(
+    session: SessionDep,
+    utilisateur: UtilisateurDep,
+    cabinet_id: uuid.UUID | None = None,
+) -> dict:
+    """Consommation Mistral estimée. Un conseiller voit ses cabinets, le
+    responsable de réseau ceux de son réseau, l'admin groupe tous (sans
+    `cabinet_id` : tous les appels, hors cabinet compris). Un cabinet hors
+    périmètre ou inexistant : 404, jamais 403.
+
+    Sans `cabinet_id`, un autre lecteur lit aussi SES appels « hors cabinet » :
+    rattaché à plusieurs cabinets, ses appels n'ont pas de cabinet sûr
+    (`plafond._cabinet_unique`). Ceux des autres, jamais. Un seul cabinet
+    visible : `cabinet_id` rendu est le sien.
+
+    Qui voit quoi : la vue du cabinet, ventilation par conseiller comprise, à
+    qui administre le cabinet lu (l'admin groupe, le titulaire de CE
+    cabinet). Tout autre lecteur : ses seuls appels."""
+    visibles = cabinets_visibles(session, utilisateur)
+    requete_cabinets = sa.select(Cabinet.id, Cabinet.nom).order_by(Cabinet.nom)
+    if visibles is not None:
+        requete_cabinets = requete_cabinets.where(Cabinet.id.in_(visibles))
+    cabinets = [{"id": i, "nom": nom} for i, nom in session.execute(requete_cabinets)]
+    if cabinet_id is not None and cabinet_id not in {c["id"] for c in cabinets}:
+        raise introuvable("Ce cabinet n'existe pas.")
+    if cabinet_id is None and visibles is not None and len(visibles) == 1:
+        cabinet_id = visibles[0]
+    vue_cabinet = (cabinet_id is None and visibles is None) or (
+        cabinet_id is not None and _administre_le_cabinet(session, utilisateur, cabinet_id)
+    )
+    rendu = consommation_ia.consommation(
+        session,
+        cabinets=[cabinet_id] if cabinet_id is not None else visibles,
+        hors_cabinet_de=utilisateur.id if cabinet_id is None and visibles is not None else None,
+        seulement_de=None if vue_cabinet else utilisateur.id,
+        maintenant=maintenant_paris(),
+    )
+    return {
+        "cabinet_id": cabinet_id,
+        "vue": "cabinet" if vue_cabinet else "personnelle",
+        "cabinets": cabinets,
+        **rendu,
+    }
 
 
 # --- Mails de rendez-vous : signature et modèles ---------------------

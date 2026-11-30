@@ -155,8 +155,74 @@ export function retyperPiece(pieceId: string, typePiece: string): Promise<void> 
   });
 }
 
-/* Le bloc portail du Tableau de bord : forme servie par le back,
-   `statut` route le lien de fiche (même règle que les anniversaires). */
+/** Lance la lecture d'une pièce : lecture déterministe locale puis IA en
+ *  second recours ; rend les propositions à trancher. */
+export function analyserPiece(
+  pieceId: string,
+): Promise<{ elements: PropositionPiece[] }> {
+  return requete<{ elements: PropositionPiece[] }>(`/pieces/${pieceId}/analyser`, {
+    method: "POST",
+  });
+}
+
+/** Une proposition de la lecture d'une pièce.
+ *
+ *  `champ` : COLONNE de `personne` (« nom », « date_naissance »,
+ *  « code_postal ») ou clé du bilan ; libellé français et section du bilan :
+ *  lib/champs-bilan.ts.
+ *  `champ_cible` : vrai = l'acceptation écrit la valeur sur la fiche ; une
+ *  information sans champ reste stockée, elle ne se montre pas.
+ *  `champ` « adresse » : l'adresse du domicile en UNE ligne, rue, code
+ *  postal et ville, que la validation remplace ensemble.
+ *  `statut` : `proposee` attend un arbitrage ; `acceptee` / `refusee` sont
+ *  l'histoire de la pièce, le front ne les montre pas. */
+export interface PropositionPiece {
+  id: string;
+  piece_id: string;
+  /** Pièce d'origine : la source affichée au CGP (« lu sur cni.pdf »),
+   *  là où une proposition de rendez-vous affiche une citation. */
+  nom_fichier: string;
+  champ: string;
+  champ_cible: boolean;
+  valeur: string;
+  statut: "proposee" | "acceptee" | "refusee";
+  cree_le: string;
+  traite_le: string | null;
+  /** Ce que la validation remplacera sur la fiche ; nul : case vide, ou une
+   *  ligne qui s'ajoute sans rien remplacer. */
+  valeur_actuelle?: string | null;
+}
+
+export function listerPropositionsPieces(
+  personneId: string,
+): Promise<{ elements: PropositionPiece[] }> {
+  return requete<{ elements: PropositionPiece[] }>(
+    `/personnes/${personneId}/propositions-extraction`,
+  );
+}
+
+/** « Valider » : écrit la valeur lue sur la fiche, en remplaçant celle qui y
+ *  est. */
+export function accepterPropositionPiece(
+  propositionId: string,
+): Promise<PropositionPiece> {
+  return requete<PropositionPiece>(
+    `/propositions-extraction/${propositionId}/accepter`,
+    { method: "POST" },
+  );
+}
+
+/** Refuser ne touche à rien : la valeur reste dans l'histoire de la pièce,
+ *  la fiche ne bouge pas. */
+export function refuserPropositionPiece(
+  propositionId: string,
+): Promise<PropositionPiece> {
+  return requete<PropositionPiece>(
+    `/propositions-extraction/${propositionId}/refuser`,
+    { method: "POST" },
+  );
+}
+
 
 /* ─── Relance de pièces proposée au CGP ───
    Le lien est resté muet trois jours : le serveur PROPOSE un mail de

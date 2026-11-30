@@ -3,6 +3,10 @@
  * formes alignés sur api-types.ts.
  */
 import type {
+  ActionPropositionTranscript,
+  AnalyseRendezVousReponse,
+  PropositionExtraction,
+  PropositionTranscript,
   ChangerEtapeCorps,
   CreerPotentielsCorps,
   ElementRecherche,
@@ -491,6 +495,16 @@ export type Moi = {
    *  responsable conformité : leur tableau de bord est celui du cabinet.
    *  Optionnel : absent d'un back pas encore à jour, rien ne change. */
   porte_un_portefeuille?: boolean;
+  /** Une clé Mistral est utilisable (posée dans Réglages, ou repli sur
+   *  `MISTRAL_API_KEY` du serveur). Faux : les gestes d'IA se disent
+   *  désactivés et renvoient vers Réglages. Optionnel : absent d'un back
+   *  pas encore à jour, l'IA est supposée disponible et le 409
+   *  `mistral_non_configure` du geste fait foi. */
+  ia_disponible?: boolean;
+  /** Le lecteur peut poser, tester ou retirer la clé Mistral (administrateur
+   *  ou titulaire d'un cabinet). Optionnel : absent, la carte de la clé se
+   *  montre et le serveur tranche (403). */
+  peut_regler_ia?: boolean;
 };
 
 export function moi(): Promise<Moi> {
@@ -645,3 +659,74 @@ export function suggestionsAdresse(q: string): Promise<ListeElements<SuggestionA
   return requete<ListeElements<SuggestionAdresse>>(`/adresses/suggestions?q=${encodeURIComponent(q)}`);
 }
 
+/* Analyse IA des rendez-vous. POST synchrone, 30 à 60 s : le serveur
+   transcrit et analyse dans la requête, pas de polling. */
+
+export function analyserTranscriptRendezVous(
+  personneId: string,
+  rdvId: string,
+  transcript: string,
+): Promise<AnalyseRendezVousReponse> {
+  return requete<AnalyseRendezVousReponse>(
+    `/personnes/${personneId}/rendez-vous/${rdvId}/analyse-transcript`,
+    { method: "POST", body: JSON.stringify({ transcript }) },
+  );
+}
+
+/** Multipart champ « fichier » : `requete` laisse le navigateur poser
+ *  lui-même le Content-Type (boundary comprise), jamais à la main. */
+export function analyserAudioRendezVous(
+  personneId: string,
+  rdvId: string,
+  fichier: File,
+): Promise<AnalyseRendezVousReponse> {
+  const corps = new FormData();
+  corps.append("fichier", fichier);
+  return requete<AnalyseRendezVousReponse>(
+    `/personnes/${personneId}/rendez-vous/${rdvId}/analyse-audio`,
+    { method: "POST", body: corps },
+  );
+}
+
+/** Transcript en PDF (export Teams, Zoom, Tactiq...) : le serveur extrait
+ *  la couche texte en local puis suit la même chaîne. */
+export function analyserTranscriptPdfRendezVous(
+  personneId: string,
+  rdvId: string,
+  fichier: File,
+): Promise<AnalyseRendezVousReponse> {
+  const corps = new FormData();
+  corps.append("fichier", fichier);
+  return requete<AnalyseRendezVousReponse>(
+    `/personnes/${personneId}/rendez-vous/${rdvId}/analyse-transcript-pdf`,
+    { method: "POST", body: corps },
+  );
+}
+
+export function listerPropositionsTranscript(
+  personneId: string,
+): Promise<ListeElements<PropositionTranscript>> {
+  return requete<ListeElements<PropositionTranscript>>(
+    `/personnes/${personneId}/propositions-transcript`,
+  );
+}
+
+/** Les champs extraits des pièces déposées, les plus récents d'abord. Sert
+ *  la carte du plafond d'épargne retraite. */
+export function listerPropositionsExtraction(
+  personneId: string,
+): Promise<ListeElements<PropositionExtraction>> {
+  return requete<ListeElements<PropositionExtraction>>(
+    `/personnes/${personneId}/propositions-extraction`,
+  );
+}
+
+export function agirSurPropositionTranscript(
+  id: string,
+  action: ActionPropositionTranscript,
+): Promise<void> {
+  return requete<void>(`/propositions-transcript/${id}`, {
+    method: "POST",
+    body: JSON.stringify({ action }),
+  });
+}

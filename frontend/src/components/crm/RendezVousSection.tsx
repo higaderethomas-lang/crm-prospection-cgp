@@ -9,7 +9,7 @@
  * place à ces commentaires par rendez-vous ; l'ancienne note, si elle existe,
  * se lit en tête (« Note antérieure »), sans s'éditer.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +27,9 @@ import { Ban, CalendarClock, Loader2, MessageSquare } from "lucide-react";
 import { dateCourte, dateLongueAvecJour, heureCourte } from "@/lib/formats";
 import { ChoixDateRdv } from "@/components/crm/ChoixDateRdv";
 import { SelecteurHeureRdv } from "@/components/crm/SelecteurHeureRdv";
+import { AnalyseRdvBloc } from "@/components/crm/AnalyseRdvBloc";
+import { reduireOccupation, type OccupationRdv, type OccupationSection } from "@/lib/analyse-rdv";
+import { useEcritureDossier } from "@/hooks/useMoi";
 import {
   useAnnulerRendezVous, useModifierCommentaireRdv,
   useRenommerRendezVous, useRendezVousPersonne, useReporterRendezVous,
@@ -78,14 +81,19 @@ const COULEUR_STATUT: Record<ElementRendezVous["statut"], string> = {
    partaient en toast, muet : un compte rendu de
    rendez-vous qui n'arrivait pas au serveur, un titre refusé, une annulation
    qui échoue - tout rendait la main sans un mot. */
-function Commentaire({ rdv, personneId }: {
+function Commentaire({ rdv, personneId, analyseEnCours }: {
   rdv: ElementRendezVous;
   personneId: string;
+  /** L'analyse de CETTE carte tourne : elle appende le résumé au compte
+   *  rendu côté serveur, un Enregistrer parti d'un éditeur ouvert avant
+   *  l'analyse l'écraserait : édition gelée. */
+  analyseEnCours: boolean;
 }) {
   const { compteRendu, refus } = useCompteRendu();
   const presentation = useModePresentation();
   const [edition, setEdition] = useState(false);
   const [texte, setTexte] = useState(rdv.commentaire ?? "");
+  const titreGel = analyseEnCours ? "Analyse du rendez-vous en cours" : undefined;
 
   /* L'écriture du cache (ligne à jour posée avant l'invalidation) vit dans
      useModifierCommentaireRdv ; ici, seulement l'état d'édition et les
@@ -114,6 +122,8 @@ function Commentaire({ rdv, personneId }: {
       <button
         type="button"
         onClick={ouvrir}
+        disabled={analyseEnCours}
+        title={titreGel}
         className="mt-1.5 block w-full text-left text-xs text-foreground whitespace-pre-wrap rounded hover:bg-muted/40 p-1 -m-1 disabled:opacity-50"
       >
         {rdv.commentaire}
@@ -122,7 +132,7 @@ function Commentaire({ rdv, personneId }: {
       <Button
         variant="ghost" size="sm"
         className="h-6 px-1 -ml-1 mt-1 gap-1 text-xs text-muted-foreground"
-        onClick={ouvrir}
+        disabled={analyseEnCours} title={titreGel} onClick={ouvrir}
       >
         <MessageSquare className="h-3 w-3" />Ajouter un compte rendu
       </Button>
@@ -148,8 +158,8 @@ function Commentaire({ rdv, personneId }: {
         </Button>
         <Button
           size="sm" className="h-7 text-xs"
-          disabled={mutation.isPending}
-          onClick={enregistrer}
+          disabled={mutation.isPending || analyseEnCours}
+          title={titreGel} onClick={enregistrer}
         >
           {mutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : "Enregistrer"}
         </Button>
@@ -407,6 +417,17 @@ export function RendezVousSection({
   const rdvQ = useRendezVousPersonne(personneId);
   const elements = rdvQ.data?.elements ?? [];
   const idReportable = rdvReportable(elements);
+  /* Une seule carte occupée à la fois dans la section. Le POST synchrone
+     écrit le bilan patrimonial : deux analyses en parallèle se marcheraient
+     dessus, les autres cartes gèlent leur dépôt. */
+  const [occupation, setOccupation] = useState<OccupationSection>(null);
+  const occuper = useCallback((rdvId: string, type: OccupationRdv | null) => {
+    setOccupation((prev) => reduireOccupation(prev, rdvId, type));
+  }, []);
+  /* L'analyse écrit le dossier (bilan, compte rendu) : sans ce droit, ou en
+     « Présentation client », le dépôt ne se montre pas. */
+  const ecritureDossier = useEcritureDossier();
+  const presentation = useModePresentation();
 
   return (
     <Card className="marque-card">
@@ -462,7 +483,23 @@ export function RendezVousSection({
               <Commentaire
                 rdv={rdv}
                 personneId={personneId}
+                analyseEnCours={
+                  occupation !== null &&
+                  occupation.rdvId === rdv.id &&
+                  occupation.type === "analyse"
+                }
               />
+              {/* Dépôt du compte rendu (transcription texte, PDF ou audio),
+                  analysé par le back : bilan pré-rempli, résumé appendu au
+                  commentaire ci-dessus, qui se recharge seul. */}
+              {ecritureDossier && !presentation && (
+                <AnalyseRdvBloc
+                  personneId={personneId}
+                  rdvId={rdv.id}
+                  desactive={occupation !== null && occupation.rdvId !== rdv.id}
+                  onOccupation={occuper}
+                />
+              )}
             </div>
           ))}
         </div>

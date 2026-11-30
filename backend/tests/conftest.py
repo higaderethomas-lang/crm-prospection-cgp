@@ -103,6 +103,32 @@ def debit_repart_de_zero():
 
 
 @pytest.fixture(autouse=True)
+def cle_mistral_hors_base(monkeypatch):
+    """La clé Mistral se lit en base par une session propre (services sans
+    session de requête) : sans ce garde, la suite lirait la clé posée par
+    l'écran Réglages sur la base de développement du poste, et un test qui
+    simule « aucune clé » verrait une clé réelle. Les tests de la résolution
+    le défont (`tests/test_cle_mistral.py`)."""
+    from app.services import cle_mistral
+
+    monkeypatch.setattr(cle_mistral, "cle_en_base", lambda: (False, None))
+    monkeypatch.setattr(cle_mistral, "signaler_cle_refusee", lambda *_cle: None)
+
+
+@pytest.fixture
+def sans_cle_mistral_en_base(session):
+    """Retire, DANS la transaction du test (annulée à la fin), la clé Mistral
+    posée par l'écran Réglages sur la base de développement : les tests de la
+    clé partent d'une table vide sans toucher à la vraie ligne."""
+    import sqlalchemy as sa
+
+    from app.models.plateforme import ParametrePlateforme
+
+    session.execute(sa.delete(ParametrePlateforme).where(ParametrePlateforme.service == "mistral"))
+    session.flush()
+
+
+@pytest.fixture(autouse=True)
 def journal_ia_hors_base(monkeypatch):
     """La porte de l'IA écrit son journal et lit son coût du jour par une
     session propre : sous ce garde, le journal va dans une liste (rendue au

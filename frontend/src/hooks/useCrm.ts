@@ -13,12 +13,19 @@
  */
 import {
   keepPreviousData,
+  type QueryClient,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 
 import {
+  agirSurPropositionTranscript,
+  analyserAudioRendezVous,
+  analyserTranscriptPdfRendezVous,
+  analyserTranscriptRendezVous,
+  listerPropositionsExtraction,
+  listerPropositionsTranscript,
   annulerDernierAppelLead,
   enregistrerAppelLead,
   listerAppelsLead,
@@ -67,6 +74,10 @@ import { ApiError } from "@/lib/api-core";
 import { supprimerSociete as supprimerPersonne } from "@/lib/api-base-client";
 import { clesEnvoisQuestionnaires } from "@/hooks/useEnvoisQuestionnaires";
 import {
+  accepterPropositionPiece,
+  analyserPiece,
+  listerPropositionsPieces,
+  refuserPropositionPiece,
   retyperPiece,
   definirPiecesDemandees,
   envoyerRelanceApresRdv,
@@ -79,6 +90,7 @@ import {
   revoquerLienDepot,
 } from "@/lib/api-lien-depot";
 import type {
+  ActionPropositionTranscript,
   ChangerEtapeCorps,
   CreerPotentielsCorps,
   PatchPotentielCorps,
@@ -738,6 +750,86 @@ export function useReassignerConseiller(personneId: string) {
   });
 }
 
+/* ─── Analyse IA des rendez-vous ─── */
+
+/**
+ * Le back écrit tout lui-même au fil de l'analyse (résumé appendu au compte
+ * rendu du rendez-vous, bilan patrimonial, propositions en attente) : au
+ * succès, rien n'est posé dans le cache, on invalide les lectures et tout se
+ * recharge.
+ */
+function invaliderApresAnalyse(qc: QueryClient, personneId: string) {
+  qc.invalidateQueries({ queryKey: clesCrm.rendezVous(personneId) });
+  // Toutes les fiches : l'écran d'un foyer montre celle du porteur, pas
+  // forcément celle de la personne du rendez-vous.
+  qc.invalidateQueries({ queryKey: ["fiche-patrimoniale"] });
+  qc.invalidateQueries({ queryKey: clesCrm.propositionsTranscript(personneId) });
+}
+
+export function useAnalyserTranscriptRdv(personneId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rdvId, transcript }: { rdvId: string; transcript: string }) =>
+      analyserTranscriptRendezVous(personneId, rdvId, transcript),
+    onSuccess: () => invaliderApresAnalyse(qc, personneId),
+  });
+}
+
+export function useAnalyserAudioRdv(personneId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rdvId, fichier }: { rdvId: string; fichier: File }) =>
+      analyserAudioRendezVous(personneId, rdvId, fichier),
+    onSuccess: () => invaliderApresAnalyse(qc, personneId),
+  });
+}
+
+export function useAnalyserTranscriptPdfRdv(personneId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rdvId, fichier }: { rdvId: string; fichier: File }) =>
+      analyserTranscriptPdfRendezVous(personneId, rdvId, fichier),
+    onSuccess: () => invaliderApresAnalyse(qc, personneId),
+  });
+}
+
+export function usePropositionsTranscript(personneId: string) {
+  return useQuery({
+    queryKey: clesCrm.propositionsTranscript(personneId),
+    queryFn: () => listerPropositionsTranscript(personneId),
+    enabled: !!personneId,
+  });
+}
+
+/** Les champs extraits des pièces déposées de la personne. */
+export function usePropositionsExtraction(personneId: string) {
+  return useQuery({
+    queryKey: clesCrm.propositionsExtraction(personneId),
+    queryFn: () => listerPropositionsExtraction(personneId),
+    enabled: !!personneId,
+  });
+}
+
+/** Adopter ou confirmer écrit le bilan côté serveur : la fiche suit. */
+export function useActionPropositionTranscript(personneId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      propositionId, action,
+    }: { propositionId: string; action: ActionPropositionTranscript }) =>
+      agirSurPropositionTranscript(propositionId, action),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: clesCrm.propositionsTranscript(personneId) });
+      // Toutes les fiches, comme `invaliderApresAnalyse`. Sur une société,
+      // la fiche et ses bénéficiaires effectifs suivent (une confirmation de
+      // bénéficiaire crée une fiche et sa liaison).
+      qc.invalidateQueries({ queryKey: ["fiche-patrimoniale"] });
+      qc.invalidateQueries({ queryKey: ["fiche-societe"] });
+      qc.invalidateQueries({ queryKey: ["societe"] });
+    },
+  });
+}
+
 export function useJournal(personneId: string, page: number, parPage: number) {
   return useQuery({
     queryKey: clesCrm.journal(personneId, page),
@@ -887,6 +979,59 @@ export function useRetyperPiece(personneId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["crm"] });
       qc.invalidateQueries({ queryKey: clesCrm.piecesDossier(personneId) });
+    },
+  });
+}
+
+/** Les propositions issues de la lecture des pièces, TOUS statuts : le
+ *  bandeau filtre lui-même sur `proposee` et sur sa section. Pas de
+ *  staleTime : le refetch au montage suffit, l'analyse d'une pièce n'émet
+ *  aucun signal serveur. */
+export function usePropositionsPieces(personneId: string) {
+  return useQuery({
+    queryKey: clesCrm.propositionsPieces(personneId),
+    queryFn: () => listerPropositionsPieces(personneId),
+    enabled: !!personneId,
+  });
+}
+
+/** Lance la lecture d'une pièce. Les verdicts de conformité et les
+ *  propositions naissent du même appel : on invalide les deux (la pièce
+ *  porte ses verdicts, la personne ses propositions). */
+export function useAnalyserPiece(_personneId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (pieceId: string) => analyserPiece(pieceId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm"] });
+      // Toutes les fiches, comme `invaliderApresAnalyse`.
+      qc.invalidateQueries({ queryKey: ["fiche-patrimoniale"] });
+    },
+  });
+}
+
+/**
+ * Accepter ou refuser une proposition de pièce.
+ *
+ * Accepter un champ CIBLE écrit une colonne de `personne` (nom, prénom,
+ * date de naissance, ville, code postal) : ce n'est pas qu'un champ du
+ * bilan, c'est l'identité qui s'affiche dans toutes les listes CRM. D'où
+ * l'invalidation large (le préfixe « crm » couvre les propositions
+ * elles-mêmes et le compteur de la section des pièces).
+ */
+export function useActionPropositionPiece(_personneId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      propositionId, action,
+    }: { propositionId: string; action: "accepter" | "refuser" }) =>
+      action === "accepter"
+        ? accepterPropositionPiece(propositionId)
+        : refuserPropositionPiece(propositionId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm"] });
+      // Toutes les fiches, comme `invaliderApresAnalyse`.
+      qc.invalidateQueries({ queryKey: ["fiche-patrimoniale"] });
     },
   });
 }
