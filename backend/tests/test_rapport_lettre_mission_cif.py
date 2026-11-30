@@ -176,3 +176,16 @@ def test_lm_independant_refuse_commissions_et_mixte(
         assert erreur["details"] == {
             "conditions_mission_cif": "un conseil indépendant n'est rémunéré que par honoraires"
         }
+
+
+def test_lm_cif_coa_qui_encaisse_ne_se_contredit_pas(
+    session: SessionSql, utilisateur_dev: Utilisateur
+) -> None:
+    """Le PATCH du cabinet laisse poser `encaisse_des_fonds` avec le statut
+    CIF : la clause CIF est bornée à l'activité de conseil."""
+    texte = lisible(_rendre(
+        session, utilisateur_dev, agrement_coa=True, encaisse_des_fonds=True, **CIF
+    ))
+    assert "est habilité à encaisser des fonds" in texte
+    assert "au titre de cette activité, le cabinet ne détient" in texte
+    assert "et le cabinet ne détient" not in texte

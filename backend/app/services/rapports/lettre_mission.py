@@ -565,8 +565,8 @@ def _fonds_cif(donnees: Donnees) -> str:
         "ne reçoit aucun fonds, effet ou valeur de ses clients, autre que sa "
         "rémunération : les sommes destinées à vos investissements sont "
         "versées directement par vous à l'établissement ou à la société qui "
-        "les reçoit, et le cabinet ne détient ni fonds ni instruments "
-        "financiers pour votre compte."
+        "les reçoit, et, au titre de cette activité, le cabinet ne détient "
+        "ni fonds ni instruments financiers pour votre compte."
     )
 
 
