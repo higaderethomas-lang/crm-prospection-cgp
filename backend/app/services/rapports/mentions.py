@@ -32,6 +32,27 @@ ADRESSE_CNIL = "CNIL, 3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07, www.
 # Les cabinets du réseau sont des courtiers en propre : la catégorie
 # d'inscription s'imprime sans condition.
 QUALITE_COURTIER = "en qualité de courtier d'assurance"
+QUALITE_CIF = "en qualité de conseiller en investissements financiers"
+QUALITE_COURTIER_ET_CIF = (
+    "en qualité de courtier d'assurance et de conseiller en investissements financiers"
+)
+ADRESSE_AMF = (
+    "Autorité des marchés financiers (AMF), 17 place de la Bourse, "
+    "75082 Paris Cedex 02, www.amf-france.org"
+)
+# Le médiateur compétent pour le conseil en investissements financiers.
+MEDIATEUR_AMF: tuple[tuple[str, str], ...] = (
+    ("Médiateur", "Médiateur de l'AMF, Autorité des marchés financiers"),
+    ("Adresse", "17 place de la Bourse, 75082 Paris Cedex 02"),
+    ("Site internet", "www.amf-france.org/fr/le-mediateur"),
+)
+LIBELLES_ASSOCIATION_CIF = {
+    "cncef": "CNCEF Patrimoine",
+    "cncgp": "CNCGP",
+    "anacofi": "ANACOFI-CIF",
+    "compagnie_cgp_cif": "La Compagnie des CGP-CIF",
+    "autre": "association agréée",
+}
 _PREFIXE_ORIAS = re.compile(r"^\s*orias\s*n[°o]?\s*", re.IGNORECASE)
 
 
@@ -90,6 +111,13 @@ class IdentiteCabinet:
     # Catégorie c : les assureurs qui pèsent plus d'un tiers du chiffre
     # d'affaires de distribution de l'année précédente (fiche de conformité).
     assureurs_plus_33_pct: tuple[str, ...] = ()
+    # Les statuts réglementaires du cabinet. Le défaut `agrement_coa = True`
+    # garde le comportement d'avant pour un cabinet qui n'a rien déclaré.
+    agrement_coa: bool = True
+    agrement_cif: bool = False
+    association_cif: str = ""
+    numero_adherent_cif: str = ""
+    conseil_cif_independant: bool | None = None
 
 
 def _texte(valeur: object) -> str:
@@ -134,6 +162,11 @@ def depuis_cabinet(cabinet: Cabinet | None) -> IdentiteCabinet:
             nom for nom in ((cabinet.assureurs_plus_33_pct or []) if cabinet else [])
             if str(nom).strip()
         ),
+        agrement_coa=bool(cabinet.agrement_coa) if cabinet else True,
+        agrement_cif=bool(cabinet.agrement_cif) if cabinet else False,
+        association_cif=_texte(cabinet.association_cif) if cabinet else "",
+        numero_adherent_cif=_texte(cabinet.numero_adherent_cif) if cabinet else "",
+        conseil_cif_independant=cabinet.conseil_cif_independant if cabinet else None,
         **{
             **champs,
             # Groupés à l'impression : rangés en chiffres seuls
@@ -194,6 +227,45 @@ def numero_orias(identite: IdentiteCabinet) -> str:
     return formats.orias(_PREFIXE_ORIAS.sub("", identite.code_orias).strip())
 
 
+def est_courtier(identite: IdentiteCabinet) -> bool:
+    """Le cabinet exerce l'intermédiation en assurance : toujours sans statut
+    CIF, avec l'agrément COA sinon."""
+    return identite.agrement_coa or not identite.agrement_cif
+
+
+def qualites(identite: IdentiteCabinet) -> str:
+    """La qualité d'inscription à l'ORIAS, selon les statuts du cabinet."""
+    if not identite.agrement_cif:
+        return QUALITE_COURTIER
+    return QUALITE_COURTIER_ET_CIF if identite.agrement_coa else QUALITE_CIF
+
+
+def libelle_association_cif(identite: IdentiteCabinet) -> str:
+    return LIBELLES_ASSOCIATION_CIF.get(
+        identite.association_cif, LIBELLES_ASSOCIATION_CIF["autre"]
+    )
+
+
+def association_cif(identite: IdentiteCabinet) -> str:
+    """« Adhérent de CNCEF Patrimoine, association agréée par l'Autorité des
+    marchés financiers, n° 4521 »."""
+    if identite.association_cif in LIBELLES_ASSOCIATION_CIF and (
+        identite.association_cif != "autre"
+    ):
+        ligne = (
+            f"Adhérent de {libelle_association_cif(identite)}, association "
+            "agréée par l'Autorité des marchés financiers"
+        )
+    else:
+        ligne = (
+            "Adhérent d'une association agréée par l'Autorité des marchés "
+            "financiers"
+        )
+    if identite.numero_adherent_cif:
+        ligne += f", n° {identite.numero_adherent_cif}"
+    return ligne
+
+
 def orias(identite: IdentiteCabinet) -> str:
     """« Immatriculé à l'ORIAS sous le n° 12345678 (www.orias.fr) en qualité
     de courtier d'assurance »."""
@@ -201,7 +273,7 @@ def orias(identite: IdentiteCabinet) -> str:
         return ""
     return (
         f"Immatriculé à l'ORIAS sous le n° {numero_orias(identite)}"
-        f" ({SITE_ORIAS}) {QUALITE_COURTIER}"
+        f" ({SITE_ORIAS}) {qualites(identite)}"
     )
 
 

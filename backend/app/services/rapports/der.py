@@ -136,8 +136,54 @@ def _p(texte: str, classe: str = "") -> str:
 # ==========================================================================
 
 
+def _nature_intermediaire(cab: IdentiteCabinet) -> str:
+    """Ce que le client lit de son interlocuteur dans l'introduction. Sans
+    statut CIF, la phrase d'avant, au mot près."""
+    if not cab.agrement_cif:
+        return "un intermédiaire en assurance"
+    if mentions.est_courtier(cab):
+        return "un intermédiaire en assurance et conseiller en investissements financiers"
+    return "un conseiller en investissements financiers"
+
+
+def _bloc_conseil_cif(cab: IdentiteCabinet) -> Bloc:
+    """La nature du conseil d'un cabinet CIF : ce qu'est la prestation, puis
+    le caractère indépendant ou non (article L. 541-8-1 du Code monétaire
+    et financier). Le détail des rémunérations de tiers est à la rémunération."""
+    nom = _t(cab.nom_usage)
+    html = (
+        blocs.section("Le conseil en investissements financiers")
+        + _p(
+            f"{nom} exerce le conseil en investissements financiers, activité "
+            "réglementée par les articles L. 541-1 et suivants du Code monétaire "
+            "et financier et contrôlée par l'Autorité des marchés financiers. Il "
+            "fournit au client des recommandations personnalisées portant sur des "
+            "instruments financiers. Il ne détient ni fonds ni instruments "
+            "financiers du client."
+        )
+    )
+    if cab.conseil_cif_independant is True:
+        html += _p(
+            "<strong>Nature du conseil : conseil indépendant.</strong> "
+            f"{nom} évalue un éventail suffisamment large d'instruments "
+            "financiers disponibles sur le marché, sans se limiter à ceux émis "
+            "ou fournis par des entités avec lesquelles il entretient des liens "
+            "étroits."
+        )
+    elif cab.conseil_cif_independant is False:
+        html += _p(
+            "<strong>Nature du conseil : conseil non indépendant.</strong> "
+            f"{nom} ne fournit pas son conseil sur une base indépendante : il "
+            "peut recommander des instruments financiers émis ou fournis par des "
+            "entités avec lesquelles il entretient des liens, et sa sélection "
+            "peut ne pas porter sur l'ensemble du marché."
+        )
+    return Bloc(html=html)
+
+
 def _section_intermediaire(donnees: Donnees) -> Section:
     cab = donnees.cabinet
+    courtier = mentions.est_courtier(cab)
     lignes: list[tuple[str, str]] = [
         ("Intermédiaire", _t(mentions.denomination(cab))),
     ]
@@ -154,7 +200,7 @@ def _section_intermediaire(donnees: Donnees) -> Section:
         lignes.append((
             "ORIAS",
             _t(
-                f"N° {mentions.numero_orias(cab)} {mentions.QUALITE_COURTIER}, "
+                f"N° {mentions.numero_orias(cab)} {mentions.qualites(cab)}, "
                 "registre unique des intermédiaires en assurance, banque et "
                 f"finance (ORIAS, {mentions.ADRESSE_ORIAS}), consultable sur "
                 f"{mentions.SITE_ORIAS}"
@@ -182,11 +228,22 @@ def _section_intermediaire(donnees: Donnees) -> Section:
             else "Sans objet : l'intermédiaire n'encaisse pas de fonds"
         ),
     ))
-    lignes.append(("Autorité de contrôle", _t(mentions.ADRESSE_ACPR)))
-    if cab.numero_cncef:
+    if courtier:
+        lignes.append(("Autorité de contrôle", _t(mentions.ADRESSE_ACPR)))
+    if cab.agrement_cif:
+        lignes.append((
+            "Autorité de contrôle du conseil en investissements financiers",
+            _t(mentions.ADRESSE_AMF),
+        ))
+    if cab.numero_cncef and courtier:
         lignes.append((
             "Association professionnelle",
             _t(f"Adhérent de la CNCEF Assurance, n° {cab.numero_cncef}"),
+        ))
+    if cab.agrement_cif:
+        lignes.append((
+            "Association professionnelle du conseil en investissements financiers",
+            _t(mentions.association_cif(cab)),
         ))
 
     nom = _t(cab.nom_usage)
@@ -196,12 +253,19 @@ def _section_intermediaire(donnees: Donnees) -> Section:
             f"{_t(cab.liens_financiers)} (participation, directe ou indirecte, "
             "égale ou supérieure à 10 % des droits de vote ou du capital)."
         )
-    else:
+    elif courtier:
         liens = _p(
             f"{nom} n'entretient pas de relation significative de nature "
             "capitalistique ou commerciale avec une entreprise d'assurance "
             "(participation, directe ou indirecte, supérieure à 10 % des droits "
             "de vote ou du capital)."
+        )
+    else:
+        liens = _p(
+            f"{nom} n'entretient pas de relation significative de nature "
+            "capitalistique ou commerciale avec un producteur d'instruments "
+            "financiers (participation, directe ou indirecte, supérieure à "
+            "10 % des droits de vote ou du capital)."
         )
     return Section(
         titre="Votre intermédiaire",
@@ -218,7 +282,7 @@ def _section_intermediaire(donnees: Donnees) -> Section:
                         "Vous êtes entré(e)",
                         "Mme" if donnees.client.societe else donnees.client.civilite,
                     )
-                    + " en relation avec un intermédiaire en assurance "
+                    + f" en relation avec {_nature_intermediaire(donnees.cabinet)} "
                     "dont l'activité est réglementée et contrôlée. Le présent document "
                     "réunit les informations légales que cet intermédiaire doit "
                     "vous communiquer lors de l'entrée en relation.",
@@ -228,6 +292,7 @@ def _section_intermediaire(donnees: Donnees) -> Section:
             Bloc(html=blocs.section("Votre intermédiaire") + blocs.paires(lignes, _t)),
             *_blocs_rc_pro(donnees),
             Bloc(html=liens),
+            *([_bloc_conseil_cif(cab)] if cab.agrement_cif else []),
         ],
     )
 
@@ -241,6 +306,14 @@ def _tableau(entetes: list[str], lignes: list[list[str]]) -> str:
         for ligne in lignes
     )
     return f"<table class='donnees'><thead><tr>{tete}</tr></thead><tbody>{corps}</tbody></table>"
+
+
+def _activite_assuree(cab: IdentiteCabinet) -> str:
+    if not cab.agrement_cif:
+        return "Intermédiation en assurance"
+    if mentions.est_courtier(cab):
+        return "Intermédiation en assurance et conseil en investissements financiers"
+    return "Conseil en investissements financiers"
 
 
 def _blocs_rc_pro(donnees: Donnees) -> list[Bloc]:
@@ -271,7 +344,7 @@ def _blocs_rc_pro(donnees: Donnees) -> list[Bloc]:
         + _tableau(
             ["Activité assurée", "Par sinistre", "Par année d'assurance", "Période de garantie"],
             [[
-                "Intermédiation en assurance",
+                _activite_assuree(cab),
                 montant(cab.rcp_montant_sinistre),
                 montant(cab.rcp_montant_annee),
                 periode,
@@ -450,8 +523,12 @@ def _section_mise_a_jour(donnees: Donnees) -> Section:
     )
 
 
-def _section_fourniture(donnees: Donnees) -> Section:
+def _section_fourniture(donnees: Donnees) -> Section | None:
     cab = donnees.cabinet
+    # Catégorie, niveau de conseil et assureurs sont ceux du courtier : un
+    # cabinet CIF seul n'a pas cette section.
+    if not mentions.est_courtier(cab):
+        return None
     nom = _t(cab.nom_usage)
     liste = (
         "<ul class='der-liste'>"
@@ -542,15 +619,49 @@ _BASE_REMUNERATION = {
 }
 
 
+# La rémunération d'un cabinet CIF qui n'est pas assureur : la commission est
+# versée par le producteur du produit, pas incluse dans une prime.
+_BASE_REMUNERATION_CIF = {
+    **_BASE_REMUNERATION,
+    "commission": "d'une commission (rémunération versée par le producteur ou le distributeur du produit)",
+}
+
+
+def _remuneration_tiers_cif(cab: IdentiteCabinet) -> str:
+    """Ce que le cabinet fait des avantages versés par des tiers sur son
+    activité de conseil, selon sa nature (article L. 541-8-1 du Code
+    monétaire et financier)."""
+    nom = _t(cab.nom_usage)
+    if cab.conseil_cif_independant is True:
+        return _p(
+            f"Pour son activité de conseil en investissements financiers, {nom} "
+            "n'accepte ni ne conserve aucune rémunération de tiers : les "
+            "rémunérations de tiers éventuellement reçues à ce titre sont "
+            "reversées intégralement au client dans les meilleurs délais."
+        )
+    if cab.conseil_cif_independant is False:
+        return _p(
+            f"Pour son activité de conseil en investissements financiers, {nom} "
+            "peut percevoir des rétrocessions de commissions ou d'autres "
+            "avantages de la part de tiers, producteurs des instruments "
+            "financiers. Leur existence, leur nature et leur montant ou leur "
+            "mode de calcul sont communiqués au client avant la prestation."
+        )
+    return ""
+
+
 def _section_remuneration(donnees: Donnees) -> Section:
     cab = donnees.cabinet
     nom = _t(cab.nom_usage)
     # Un paragraphe par mode retenu (migration 0146) : un cabinet peut être
     # rémunéré de plusieurs façons, le DER les dit toutes.
+    courtier = mentions.est_courtier(cab)
+    bases = _BASE_REMUNERATION if courtier else _BASE_REMUNERATION_CIF
+    objet = "contrats distribués" if courtier else "prestations de conseil"
     html = "".join(
         _p(
-            f"Pour les contrats distribués, {nom} est rémunéré sur la base "
-            f"{_BASE_REMUNERATION[mode]}."
+            f"Pour les {objet}, {nom} est rémunéré sur la base "
+            f"{bases[mode]}."
         )
         for mode in cab.modes_remuneration
     )
@@ -562,18 +673,20 @@ def _section_remuneration(donnees: Donnees) -> Section:
     # La mention des sur-commissions, après
     # les modes : un paragraphe par ligne blanche du texte paramétré
     # (`services/fiche_cabinet.MENTION_SUR_COMMISSIONS`, surchargeable).
-    if cab.percoit_sur_commissions:
+    if cab.percoit_sur_commissions and courtier:
         html += "".join(
             _p(_t(paragraphe.strip()))
             for paragraphe in _PARAGRAPHES.split(cab.mention_sur_commissions)
             if paragraphe.strip()
         )
-    if cab.categorie_courtier == "c":
+    if cab.categorie_courtier == "c" and courtier:
         html += _p(
             "Pour une souscription répondant à des besoins professionnels dont la "
             f"prime annuelle excède {formats.euros(20000)}, le montant de la "
             "rémunération perçue est communiqué sur demande du client."
         )
+    if cab.agrement_cif:
+        html += _remuneration_tiers_cif(cab)
     return Section(
         titre="La rémunération",
         detail="",
@@ -605,6 +718,26 @@ DUREE_CONSERVATION = (
 )
 
 
+def _bloc_mediateur_amf(cab: IdentiteCabinet) -> Bloc:
+    """Le médiateur du conseil en investissements financiers : celui de l'AMF,
+    gratuit pour le client, qui s'ajoute à celui de l'assurance quand le
+    cabinet a les deux statuts."""
+    return Bloc(html=(
+        _p(
+            "Pour le conseil en investissements financiers, vous pouvez saisir "
+            "gratuitement le médiateur de l'Autorité des marchés financiers "
+            + (
+                "si vous n'êtes pas satisfait de la réponse apportée à votre "
+                "réclamation :"
+                if mentions.est_courtier(cab)
+                else "si vous n'êtes pas satisfait de la réponse apportée à votre "
+                "réclamation, après avoir épuisé les voies de recours internes :"
+            )
+        )
+        + blocs.paires(list(mentions.MEDIATEUR_AMF), _t)
+    ))
+
+
 def _section_reclamation(donnees: Donnees) -> Section:
     cab = donnees.cabinet
     interne: list[tuple[str, str]] = []
@@ -616,14 +749,15 @@ def _section_reclamation(donnees: Donnees) -> Section:
         interne.append(("Personne en charge du suivi", _t(cab.reclamation_responsable)))
     if cab.reclamation_procedure_url:
         interne.append(("Procédure de traitement", _t(cab.reclamation_procedure_url)))
+    courtier = mentions.est_courtier(cab)
     mediateur: list[tuple[str, str]] = []
-    if cab.mediateur_nom:
+    if cab.mediateur_nom and courtier:
         mediateur.append(("Médiateur", _t(cab.mediateur_nom)))
-    if cab.mediateur_adresse:
+    if cab.mediateur_adresse and courtier:
         mediateur.append(("Adresse", _t(cab.mediateur_adresse)))
-    if cab.mediateur_site:
+    if cab.mediateur_site and courtier:
         mediateur.append(("Site internet", _t(cab.mediateur_site)))
-    if cab.mediateur_email:
+    if cab.mediateur_email and courtier:
         mediateur.append(("Courriel", _t(cab.mediateur_email)))
     return Section(
         titre="Réclamations et médiation",
@@ -648,15 +782,23 @@ def _section_reclamation(donnees: Donnees) -> Section:
                 + "<ul class='der-liste'>"
                 + "".join(f"<li>{delai}</li>" for delai in DELAIS_RECLAMATION)
                 + "</ul>"
-                + _p(
-                    "Pour les clients consommateurs, le médiateur de la consommation "
-                    "peut en tout état de cause être saisi deux mois après l'envoi "
-                    "d'une première réclamation écrite, quel que soit l'interlocuteur "
-                    "ou le service auprès duquel elle a été formulée et qu'il y ait "
-                    "été ou non répondu."
+                + (
+                    _p(
+                        "Pour les clients consommateurs, le médiateur de la consommation "
+                        "peut en tout état de cause être saisi deux mois après l'envoi "
+                        "d'une première réclamation écrite, quel que soit l'interlocuteur "
+                        "ou le service auprès duquel elle a été formulée et qu'il y ait "
+                        "été ou non répondu."
+                    )
+                    if courtier
+                    else _p(
+                        "Le médiateur de l'AMF peut en tout état de cause être saisi "
+                        "deux mois après l'envoi d'une première réclamation écrite, "
+                        "qu'il y ait été ou non répondu."
+                    )
                 )
             )),
-            Bloc(html=(
+            *([] if not courtier else [Bloc(html=(
                 _p(
                     "Si vous n'êtes pas satisfait de la réponse apportée à votre "
                     "réclamation, vous pouvez saisir gratuitement le médiateur de la "
@@ -671,7 +813,8 @@ def _section_reclamation(donnees: Donnees) -> Section:
                     "recours internes, doit préciser l'objet du litige et être "
                     "accompagnée des pièces justificatives."
                 )
-            )),
+            ))]),
+            *([_bloc_mediateur_amf(cab)] if cab.agrement_cif else []),
         ],
     )
 
@@ -683,7 +826,7 @@ def _section_donnees(donnees: Donnees) -> Section:
         "l'objet d'un traitement informatisé. "
         + (f"Responsable du traitement : {_t(cab.rgpd_responsable)}. " if cab.rgpd_responsable else "")
         + (f"Délégué à la protection des données : {_t(cab.rgpd_dpo)}. " if cab.rgpd_dpo else "")
-        + "Elles sont collectées pour répondre au besoin en assurance exprimé et "
+        + f"Elles sont collectées pour répondre au besoin {'en assurance ' if mentions.est_courtier(cab) else ''}exprimé et "
         "pour permettre à l'intermédiaire de satisfaire à ses obligations légales, "
         "notamment la lutte contre le blanchiment de capitaux et le financement "
         "du terrorisme."
@@ -791,6 +934,14 @@ def _section_attestation(donnees: Donnees) -> Section:
 # ==========================================================================
 
 
+def _base_legale(cab: IdentiteCabinet) -> str:
+    assurance = "articles L. 521-2 et suivants du Code des assurances"
+    if not cab.agrement_cif:
+        return assurance
+    cif = "articles L. 541-1 et suivants du Code monétaire et financier"
+    return f"{assurance} et {cif}" if mentions.est_courtier(cab) else cif
+
+
 def _couverture(donnees: Donnees) -> str:
     ligne = f"Remis le {formats.date_longue(donnees.date_edition)}"
     if donnees.conseiller:
@@ -802,7 +953,7 @@ def _couverture(donnees: Donnees) -> str:
         meta_html=f"{_t(ligne)}<br />{_t(donnees.cabinet.nom_usage)}",
         pied=(
             "Informations légales communiquées lors de l'entrée en relation, "
-            "articles L. 521-2 et suivants du Code des assurances"
+            + _base_legale(donnees.cabinet)
         ),
     )
 

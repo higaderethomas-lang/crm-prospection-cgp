@@ -45,6 +45,14 @@ EXIGES: tuple[tuple[str, str], ...] = (
     ("rgpd_responsable", "Responsable du traitement des données"),
 )
 
+# Exigés en plus quand le cabinet est CIF : l'association, le numéro
+# d'adhérent et la nature du conseil (indépendant ou non) s'impriment au DER.
+EXIGES_CIF: tuple[tuple[str, str], ...] = (
+    ("association_cif", "Association du CIF"),
+    ("numero_adherent_cif", "N° d'adhérent du CIF"),
+    ("conseil_cif_independant", "Nature du conseil (indépendant ou non)"),
+)
+
 # Les modes de rémunération d'un cabinet, dans l'ordre où le DER les
 # imprime (migration 0146). `combinaison` n'existe plus : c'était la coche
 # des deux premiers, la liste le dit mieux.
@@ -133,6 +141,12 @@ def manquants(cabinet: Cabinet) -> list[Manque]:
         for champ, libelle in EXIGES
         if not _renseigne(getattr(cabinet, champ))
     ]
+    if cabinet.agrement_cif:
+        manques += [
+            Manque(champ, libelle)
+            for champ, libelle in EXIGES_CIF
+            if not _renseigne(getattr(cabinet, champ))
+        ]
     if cabinet.encaisse_des_fonds:
         if not _renseigne(cabinet.garantie_financiere_assureur):
             manques.append(
