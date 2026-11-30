@@ -15,7 +15,10 @@ Idempotent : identifiants fixes, ce qui existe déjà n'est pas recréé. Pose :
 - deux sociétés liées à leur dirigeant (bénéficiaire effectif) ;
 - la conformité du cabinet : agréments COA et carte T déclarés, une liste
   d'assureurs, des pièces validées, une à valider, une archivée (fichiers
-  PDF factices écrits sur disque par `stockage_documents`).
+  PDF factices écrits sur disque par `stockage_documents`) ;
+- des documents de conformité client partis en signature (écran Suivi des
+  signatures) : trois enveloppes en cours, dont une sans réponse depuis plus
+  de cinq jours (à relancer), et deux signées ces derniers jours.
 
 Noms courants, téléphones en 06 00 00 00 xx, emails en @exemple.fr : aucune
 donnée réelle. Refuse toute base non locale (`exiger_base_locale`).
@@ -34,6 +37,12 @@ from app.models.activite import AppelLead, Potentiel, RendezVous
 from app.models.conformite_cabinet import Assureur, PieceCabinet
 from app.models.crm import BeneficiaireEffectif, FichePatrimoniale, Opportunite, Personne
 from app.models.organisation import Cabinet, Reseau, Utilisateur, UtilisateurCabinet
+from app.models.reglementaire import (
+    DocumentGenere,
+    EnveloppeDocument,
+    EnveloppeSignature,
+    SignataireDocument,
+)
 from app.services import stockage_documents
 from app.services.horloge import aujourdhui_paris
 
@@ -443,6 +452,78 @@ def _conformite_cabinet(session: SessionSql, maintenant: datetime) -> int:
     return sum(creees)
 
 
+# Enveloppes de signature : (n, prospect, documents, jours depuis l'envoi,
+# jours depuis la signature ou None si en cours, échéance en jours ou None).
+ENVELOPPES: list[tuple[int, int, tuple[str, ...], int, int | None, int | None]] = [
+    # Sans réponse depuis 8 jours : l'écran propose « Relancer ».
+    (600, 58, ("der", "lettre_mission"), 8, None, 7),
+    (601, 50, ("der", "bilan_patrimonial"), 2, None, 28),
+    (602, 54, ("rapport_lcb_ft",), 3, None, None),
+    (603, 59, ("der", "lettre_mission"), 12, 9, None),
+    (604, 56, ("der",), 6, 4, None),
+]
+
+
+def _signatures(session: SessionSql, maintenant: datetime) -> int:
+    """Des documents de conformité client envoyés par enveloppe, comme le
+    fait l'écran : le conseiller signe en premier (déjà fait ici), puis le
+    client. Sans prestataire : aucune référence externe."""
+    conseiller = session.get(Utilisateur, ID_UTILISATEUR)
+    nom_conseiller = f"{conseiller.prenom} {conseiller.nom.upper()}"
+    aujourd_hui = aujourdhui_paris()
+    creees = 0
+    for n, prospect, types, envoi, signature, echeance in ENVELOPPES:
+        if session.get(EnveloppeSignature, _id(n)) is not None:
+            continue
+        personne = session.get(Personne, _id(prospect))
+        envoyee_le = maintenant - timedelta(days=envoi)
+        signe_le = aujourd_hui - timedelta(days=signature) if signature is not None else None
+        nom_client = f"{personne.prenom} {personne.nom.upper()}"
+        session.add(
+            EnveloppeSignature(
+                id=_id(n), personne_id=personne.id, nom=f"Conformité client - {nom_client}",
+                expire_le=aujourd_hui + timedelta(days=echeance) if echeance else None,
+                statut="signee" if signe_le else "envoyee",
+                envoyee_le=envoyee_le, envoyee_par=ID_UTILISATEUR,
+            )
+        )
+        session.flush()
+        for rang, type_document in enumerate(types):
+            document_id = _id(n + 100 + rang * 10)
+            session.add(
+                DocumentGenere(
+                    id=document_id, personne_id=personne.id, type=type_document,
+                    contenu_html=f"<p>Document de démonstration ({type_document}).</p>",
+                    statut="signe" if signe_le else "envoye_signature",
+                    genere_par=ID_UTILISATEUR,
+                    genere_le=envoyee_le - timedelta(hours=1),
+                    finalise_le=envoyee_le - timedelta(minutes=30),
+                    envoye_signature_le=envoyee_le, signe_le=signe_le,
+                    date_limite_signature=(
+                        aujourd_hui + timedelta(days=echeance) if echeance else None
+                    ),
+                )
+            )
+            session.flush()
+            stockage_documents.enregistrer_pdf(document_id, PDF_FACTICE)
+            session.add(
+                EnveloppeDocument(enveloppe_id=_id(n), document_genere_id=document_id, ordre=rang)
+            )
+            session.add_all([
+                SignataireDocument(
+                    document_genere_id=document_id, ordre=0, nom=nom_conseiller,
+                    email=EMAIL_DEMO, signe_le=envoyee_le.date(),
+                ),
+                SignataireDocument(
+                    document_genere_id=document_id, ordre=1, personne_id=personne.id,
+                    nom=nom_client, email=personne.email, signe_le=signe_le,
+                ),
+            ])
+        session.flush()
+        creees += 1
+    return creees
+
+
 def semer(session: SessionSql) -> dict[str, int]:
     maintenant = datetime.now(timezone.utc)
     _socle(session)
@@ -451,6 +532,7 @@ def semer(session: SessionSql) -> dict[str, int]:
         "prospects": _prospects(session, maintenant),
         "societes": _societes(session),
         "pieces_cabinet": _conformite_cabinet(session, maintenant),
+        "enveloppes": _signatures(session, maintenant),
     }
 
 
@@ -461,8 +543,9 @@ def main() -> None:
         session.commit()
     print(
         f"Démo prête : {bilan['leads']} lead(s), {bilan['prospects']} prospect(s), "
-        f"{bilan['societes']} société(s), {bilan['pieces_cabinet']} pièce(s) cabinet "
-        f"créés. Connexion : {EMAIL_DEMO} / {MOT_DE_PASSE_DEMO}"
+        f"{bilan['societes']} société(s), {bilan['pieces_cabinet']} pièce(s) cabinet, "
+        f"{bilan['enveloppes']} enveloppe(s) de signature créés. "
+        f"Connexion : {EMAIL_DEMO} / {MOT_DE_PASSE_DEMO}"
     )
 
 

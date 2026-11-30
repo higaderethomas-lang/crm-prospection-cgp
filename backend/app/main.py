@@ -62,6 +62,7 @@ from app.routers import (
     relance_proposee,
     signature,
     signatures,
+    suivi_signatures,
 )
 
 configurer_journalisation()
@@ -319,6 +320,7 @@ for routeur, etiquette in (
     (criblage.router, "criblage"),
     (lcbft.router, "lcbft"),
     (signatures.router, "signatures"),
+    (suivi_signatures.router, "suivi-signatures"),
     (oauth_google.router, "oauth-google"),
     (adresses.router, "adresses"),
     (cabinet.router, "cabinet"),

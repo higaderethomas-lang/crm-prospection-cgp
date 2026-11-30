@@ -24,6 +24,9 @@ la conformité du cabinet.
   mission, bilan signé, contrôle LCB-FT, criblage contre le registre national
   des gels d'avoirs, signature électronique Yousign, lien de dépôt des pièces
   pour le client.
+- **Suivi des signatures** : les documents de conformité client partis en
+  signature, en cours ou signés ces 30 derniers jours, avec « Relancer »
+  proposé après cinq jours sans réponse.
 - **Conformité du cabinet** (écran Mon cabinet) : déclaration des agréments
   (COA, carte T), checklist annuelle des pièces exigées, dépôt d'une pièce ou
   d'un lot (rangé automatiquement), validation par le conseiller, archives,

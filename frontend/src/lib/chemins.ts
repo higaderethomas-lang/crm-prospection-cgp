@@ -77,6 +77,7 @@ const ORIGINES_FICHE = {
   leads: { chemin: "/crm?tab=leads", libelle: "aux leads" },
   prospects: { chemin: "/crm?tab=prospects", libelle: "aux prospects" },
   pipe: { chemin: "/crm?tab=pipe", libelle: "au pipe commercial" },
+  signatures: { chemin: "/suivi-signatures", libelle: "au suivi des signatures" },
 } as const;
 
 export type OrigineFiche = keyof typeof ORIGINES_FICHE;

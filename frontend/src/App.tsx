@@ -14,6 +14,7 @@ import FicheClient from "@/pages/FicheClient";
 import DepotPieces from "@/pages/DepotPieces";
 import DepotIntrouvable from "@/pages/DepotIntrouvable";
 import Reglages from "@/pages/Reglages";
+import SuiviSignatures from "@/pages/SuiviSignatures";
 import NotFound from "./pages/NotFound";
 
 // Remonte la fiche quand l'identifiant change, pour ne pas garder les données
@@ -53,6 +54,7 @@ const App = () => (
             <Route element={<AppLayout />}>
               <Route path="/" element={<Navigate to="/crm" replace />} />
               <Route path="/crm" element={<CRM />} />
+              <Route path="/suivi-signatures" element={<SuiviSignatures />} />
               <Route path="/mon-cabinet" element={<MonCabinet />} />
               <Route path="/reglages" element={<Reglages />} />
               {/* Lead et prospect partagent la même fiche, qui ne lit que

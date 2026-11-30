@@ -1,4 +1,4 @@
-import { Users, Settings, ChevronLeft, Building } from "lucide-react";
+import { Users, Settings, ChevronLeft, Building, FileSignature } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { NavLink } from "@/components/NavLink";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -22,6 +22,7 @@ import {
 
 const crmNav = [
   { title: "CRM & prospection", url: "/crm", icon: Users },
+  { title: "Suivi des signatures", url: "/suivi-signatures", icon: FileSignature },
 ];
 
 const systemeNav = [

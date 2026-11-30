@@ -160,5 +160,6 @@ POST /api/v1/reglages/yousign/test
 PATCH /api/v1/rendez-vous/{rendez_vous_id}
 POST /api/v1/rendez-vous/{rendez_vous_id}/report
 POST /api/v1/signature/webhook/{jeton}
+GET /api/v1/signatures/suivi
 PATCH /api/v1/societes/{societe_id}
 POST /api/v1/societes/{societe_id}/ligne-audit

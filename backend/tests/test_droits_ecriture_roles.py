@@ -171,7 +171,7 @@ def test_moi_sert_la_capacite_d_ecriture(client: TestClient, equipe: dict) -> No
 ROUTEURS_GARDES = {
     "conformite_etapes", "depot", "enveloppes_signature", "fiche_patrimoniale",
     "fiche_personne", "leads", "mails", "potentiels", "prospects", "reglementaire",
-    "relance_apres_rdv", "relance_proposee",
+    "relance_apres_rdv", "relance_proposee", "suivi_signatures",
 }
 
 

@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session as SessionSql
 from app.config import reglages
 from app.models.crm import Opportunite, Personne
 from app.seed_demo import (
-    EMAIL_DEMO, ID_CABINET, LEADS, MOT_DE_PASSE_DEMO, PROSPECTS, SOCIETES, semer,
+    EMAIL_DEMO, ENVELOPPES, ID_CABINET, ID_UTILISATEUR, LEADS, MOT_DE_PASSE_DEMO, PROSPECTS,
+    SOCIETES, semer,
 )
 
 
@@ -18,9 +19,11 @@ def test_seed_idempotent_et_compte_demo_connectable(
     second = semer(session)
     assert premier == {
         "leads": len(LEADS), "prospects": len(PROSPECTS), "societes": len(SOCIETES),
-        "pieces_cabinet": 4,
+        "pieces_cabinet": 4, "enveloppes": len(ENVELOPPES),
     }
-    assert second == {"leads": 0, "prospects": 0, "societes": 0, "pieces_cabinet": 0}
+    assert second == {
+        "leads": 0, "prospects": 0, "societes": 0, "pieces_cabinet": 0, "enveloppes": 0,
+    }
     # Chaque étape du pipe a au moins un dossier, et un dossier est signé.
     etapes = {
         (o.etape, o.statut)
@@ -50,3 +53,20 @@ def test_seed_conformite_cabinet_evaluee(session: SessionSql, monkeypatch, tmp_p
     statuts = {ligne.code: ligne.statut for bloc in evaluation.blocs for ligne in bloc.lignes}
     assert statuts["kbis"] == "conforme"
     assert len(list((tmp_path / "fichiers").rglob("*"))) > 0
+
+
+def test_seed_suivi_des_signatures(session: SessionSql, monkeypatch, tmp_path) -> None:
+    """Le Suivi des signatures du compte de démonstration n'est pas vide :
+    des documents en cours, au moins un à relancer, et des signés récents."""
+    from app.models.organisation import Utilisateur
+    from app.routers.suivi_signatures import suivi_des_signatures
+
+    monkeypatch.setattr(reglages, "stockage_dossier", str(tmp_path / "fichiers"))
+    semer(session)
+    demo = session.get(Utilisateur, ID_UTILISATEUR)
+    en_cours = suivi_des_signatures(session, demo, vue="en_cours")
+    assert en_cours["total"] >= 3
+    assert en_cours["nb_a_relancer"] >= 1
+    assert all(e["enveloppe_id"] is not None for e in en_cours["elements"])
+    signees = suivi_des_signatures(session, demo, vue="signees")
+    assert signees["total"] >= 1

@@ -382,7 +382,7 @@ describe("la barre latérale s'étale sur l'écran, sans défiler", () => {
     for (const deploye of [true, false]) {
       const { container, unmount } = afficherRail(deploye);
       /* Les quatre entrées d'administration sont là : la garde porte sur le pire cas. */
-      expect(container.querySelectorAll('[data-sidebar="content"] [data-sidebar="menu-button"]')).toHaveLength(2);
+      expect(container.querySelectorAll('[data-sidebar="content"] [data-sidebar="menu-button"]')).toHaveLength(3);
       const total = hauteurRail(container, !deploye);
       expect(total, `la barre fait ${total} px pour ${ecran} utiles`).toBeLessThanOrEqual(ecran - MARGE_BASSE);
       unmount();
