@@ -2075,12 +2075,13 @@ def televerser_piece(
     lisible = mime != "application/pdf" or lecture_pdf_bornee(contenu)
 
     # À partir d'ici, ce que le portail fait au dépôt du client
-    # (`routers/depot.deposer_piece`) : les verdicts de contrôle, les
-    # relances, puis la lecture de la pièce.
+    # (`routers/depot.deposer_piece`) : la lecture déterministe CLASSE la
+    # pièce et pose ses verdicts (sans refus : le conseiller tranche sur la
+    # fiche), puis les relances, puis la lecture des champs de la pièce.
     if lisible:
         verdicts = controle_depot.persister_verdicts(session, piece, contenu)
     else:
-        controle_depot.dire_l_abstention(session, piece)
+        controle_depot.dire_l_abstention(session, piece, [])
         verdicts = []
     # Les relances, APRÈS les verdicts : la campagne se juge sur le type fin
     # de la pièce.

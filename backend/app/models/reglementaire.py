@@ -414,7 +414,18 @@ class PieceDossier(Base):
         comment="Empreinte du contenu, posée par le portail pour dédupliquer par personne. Nulle "
                 "sur l'existant.",
     )
-    # Socle de conformité des pièces (migration 0055).
+    # Socle de conformité des pièces : la lecture (migration 0004) et la
+    # date du contrôle.
+    lecture_json: Mapped[dict | None] = mapped_column(
+        postgresql.JSONB,
+        nullable=True,
+        comment="Ce que la lecture DÉTERMINISTE (locale, sans IA, "
+        "app/services/lecture_pieces/) a lu sur la pièce : état civil de la "
+        "MRZ, ou titulaire / adresse / date d'un justificatif. Sert l'audit "
+        "d'un verdict bloquant. Nul : pièce jamais contrôlée, ou lecture qui "
+        "n'a pas abouti (photo, PDF scanné, clé de contrôle fausse) - dans "
+        "ce cas aucun verdict n'est rendu sur le contenu.",
+    )
     analyse_le: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True),
         nullable=True,

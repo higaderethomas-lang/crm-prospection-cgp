@@ -1,18 +1,32 @@
-"""Contrôle de conformité au dépôt public.
+"""Contrôle de conformité SYNCHRONE au dépôt public.
 
-Le client dépose sa pièce et lit tout de suite ce que le contrôle en dit
-(une face de carte d'identité qui manque). Aucune lecture du contenu : le
-contrôle n'oppose AUCUN refus, il compte des faces (`conformite_pieces`).
-Les verdicts partent avec l'accusé de dépôt et se relisent sur la page
-publique.
+Le client final dépose sa pièce et apprend TOUT DE SUITE qu'elle ne va pas,
+pour pouvoir la changer aussitôt. Une pièce PÉRIMÉE (ou au nom d'un tiers)
+est REFUSÉE au dépôt : l'accepter ne servirait à rien. Les autres verdicts
+partent avec l'accusé de dépôt et se relisent sur la page publique.
 
-Ce module est le SEUL point d'attache du portail au module de conformité
-(`services/conformite_pieces.py`) : un seul endroit à relire quand ce module
-bouge.
+Le contrôle ne juge pas le seul fichier qui arrive : une carte d'identité se
+dépose recto-verso, en un PDF de deux pages ou en deux envois, et le compte
+des faces se fait donc sur le DOSSIER (`_faces_identite`,
+`identite_incomplete`). D'où la session en entrée, qui ne sert qu'à lire.
+
+DOCTRINE DE PRUDENCE, impérative et testée. On ne refuse QUE sur une
+lecture SÛRE : lecture impossible, champ manquant, doute, analyse en
+erreur, tout cela ACCEPTE la pièce. Un mauvais document accepté se
+rattrape chez le CGP (verdicts de la fiche, il rappelle le client) ; un
+client refusé à tort n'a plus AUCUN moyen d'envoyer quoi que ce soit. Le
+faux négatif est toujours préférable au faux positif.
+
+Ce module est le SEUL point d'attache du portail au socle de conformité
+(`services/lecture_pieces` et `services/conformite_pieces.py`) : un seul
+endroit à relire quand ce socle bouge, et un seul endroit à monkeypatcher
+dans les tests du portail.
 """
 
 import logging
 import uuid
+from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 import sqlalchemy as sa
@@ -24,7 +38,10 @@ from app.services.conformite_pieces import (
     CODE_SANS_CONCLUSION,
     TEXTE_SANS_CONCLUSION,
     analyser_et_controler,
+    controler,
+    faces_identite_au_dossier,
 )
+from app.services.lecture_pieces import lire_piece
 
 journal = logging.getLogger(__name__)
 
@@ -33,11 +50,147 @@ journal = logging.getLogger(__name__)
 # lectures de la même page rendent la même liste.
 RANG_GRAVITE = {"bloquant": 0, "avertissement": 1, "information": 2}
 
+# `CODE_SANS_CONCLUSION` et `TEXTE_SANS_CONCLUSION` sont DÉFINIS PAR LE SOCLE
+# et importés ici sous les mêmes noms : `conformite_pieces.controler` les rend
+# lui-même, donc pour le dépôt du portail comme pour celui du conseiller.
 
-def dire_l_abstention(session: Any, piece: Any) -> None:
-    """Écrit « contrôle sans conclusion » sur une pièce qu'on n'a pas pu
-    compter (PDF illisible dans la borne) : sans verdict, elle se lirait
-    « rien à signaler » sur la fiche."""
+
+@dataclass(frozen=True)
+class Controle:
+    """Le résultat du contrôle d'une pièce au moment du dépôt.
+
+    `refus` non nul : la pièce ne doit RIEN laisser derrière elle (ni
+    fichier, ni ligne). `verdicts` porte tous les verdicts du contrôle, y
+    compris ceux qui ne s'adressent qu'au CGP.
+
+    `a_conclu` : la lecture déterministe a rendu quelque chose. Faux = on
+    ne sait rien de ce fichier, ni en bien ni en mal ; c'est ce que
+    `persister_verdicts` écrit pour que l'écran ne le confonde pas avec
+    « rien à signaler ».
+    """
+
+    verdicts: list[Any]
+    refus: Any | None
+    a_conclu: bool = True
+
+
+def _aujourdhui() -> date:
+    # Le jour de PARIS : le jour UTC jugerait la péremption d'une pièce
+    # déposée entre minuit et deux heures sur la veille.
+    from app.services.horloge import aujourdhui_paris
+
+    return aujourdhui_paris()
+
+
+# ---------------------------------------------------------------------------
+# Le socle de conformité : dépendance DURE du portail. Pas d'import
+# optionnel qui éteindrait les contrôles en silence : une absence doit
+# casser au démarrage, jamais laisser passer une pièce périmée sans un mot.
+# ---------------------------------------------------------------------------
+
+
+def _lire_piece(contenu: bytes, mime: str, type_piece: str | None) -> Any | None:
+    """Lecture DÉTERMINISTE locale : MRZ d'une CNI (clés de contrôle
+    vérifiées), couche texte d'un PDF. Aucun réseau, aucun modèle : elle
+    tient dans le temps d'une requête, sans clé Mistral. `None` = « je ne
+    conclus pas » (et donc : on n'oppose rien au client)."""
+    return lire_piece(contenu, mime, type_piece or "")
+
+
+def _controler(
+    piece: Any, lecture: Any, personne: Any, aujourdhui: date,
+    faces_identite: int | None = None,
+) -> list[Any]:
+    return list(
+        controler(piece, lecture, personne, aujourdhui, faces_identite)
+    )
+
+
+def _faces_identite(
+    session: Any, piece: Any, lecture: Any, contenu: bytes
+) -> int | None:
+    """Combien de faces de pièce d'identité le dossier porte, celle-ci
+    comprise. Compte structurel (pages du PDF, autres pièces d'identité au
+    dossier), aucune lecture du contenu : c'est ce qui le rend possible sur
+    la photo qu'on ne sait pas lire.
+
+    SAVEPOINT : cette lecture est la seule requête que le contrôle émet
+    avant que la pièce n'existe. Sans point de sauvegarde, une requête qui
+    casse laisserait la transaction du dépôt avortée et le client perdrait
+    sa pièce pour une question de comptage, exactement l'inverse de ce
+    que ce module promet."""
+    with session.begin_nested():
+        return faces_identite_au_dossier(session, piece, lecture, contenu)
+
+
+def _analyser_et_controler(session: Any, piece: Any, contenu: bytes) -> list[Any]:
+    """Rejoue lecture + contrôle et PERSISTE les verdicts (`verdict_piece`).
+    N'a de sens qu'une fois la pièce acceptée : elle doit exister en base."""
+    return list(analyser_et_controler(session, piece, contenu))
+
+
+def _modele_verdict() -> Any:
+    """Le modèle des verdicts persistés : la page publique relit l'état
+    d'une pièce déjà déposée sans relire son contenu."""
+    return VerdictPiece
+
+
+# ---------------------------------------------------------------------------
+# Ce que le portail appelle.
+# ---------------------------------------------------------------------------
+
+
+def controler_au_depot(
+    session: Any,
+    piece: Any,
+    contenu: bytes,
+    personne: Any,
+    aujourdhui: date | None = None,
+) -> Controle:
+    """Contrôle une pièce AVANT de l'enregistrer.
+
+    `piece` est l'objet `PieceDossier` qu'on s'apprête à poser, pas encore
+    ajouté à la session : rien n'est écrit tant que la pièce n'est pas
+    acceptée. `session` ne sert qu'à LIRE : le dossier ne se juge pas sur
+    le seul fichier qui arrive (une carte d'identité recto-verso peut
+    arriver en deux envois).
+
+    Prudence (voir l'en-tête du module) : sans lecture sûre, aucun refus.
+    L'analyse qui casse est un incident interne, jamais un refus opposé au
+    client : elle est journalisée et la pièce passe.
+    """
+    aujourdhui = aujourdhui or _aujourdhui()
+    try:
+        lecture = _lire_piece(contenu, piece.mime, piece.type_piece)
+        faces = _faces_identite(session, piece, lecture, contenu)
+        verdicts = _controler(piece, lecture, personne, aujourdhui, faces)
+    except Exception:
+        journal.exception("controle_depot: analyse en erreur, pièce acceptée")
+        return Controle([], None, a_conclu=False)
+    if lecture is None:
+        # « Je ne conclus pas » : les verdicts éventuels (face manquante)
+        # restent dits, mais aucun ne ferme la porte.
+        return Controle(verdicts, None, a_conclu=False)
+    refus = next((v for v in verdicts if v.gravite == "bloquant"), None)
+    return Controle(verdicts, refus)
+
+
+def dire_l_abstention(session: Any, piece: Any, verdicts: list[Any]) -> None:
+    """Écrit « contrôle sans conclusion » quand le contrôle n'a RIEN dit.
+
+    Une pièce sans verdict s'affiche « Contrôlée le ... : rien à signaler »,
+    et cette phrase est vraie d'un document lu et conforme comme d'un
+    fichier qu'on n'a pas su ouvrir. Rien n'est écrit dès qu'un verdict
+    existe : la pièce dit alors déjà quelque chose, et l'abstention
+    porterait sur ce qui n'a pas été lu, pas sur la pièce.
+
+    C'EST UN FILET : `conformite_pieces.controler` rend lui-même ce verdict
+    quand il s'abstient. Il sert encore quand la pièce n'est pas relue du
+    tout (illisible dans la borne), quand une analyse a CASSÉ au contrôle
+    (`Controle(a_conclu=False)`) et repasse sans rien dire, et quand le
+    recalcul du conseiller ne lit rien."""
+    if verdicts:
+        return
     session.add(
         VerdictPiece(
             piece_id=piece.id,
@@ -51,15 +204,34 @@ def dire_l_abstention(session: Any, piece: Any) -> None:
     )
 
 
-def persister_verdicts(session: Any, piece: Any, contenu: bytes) -> list[Any]:
+def persister_verdicts(
+    session: Any, piece: Any, contenu: bytes, a_conclu: bool = True
+) -> list[Any]:
     """Enregistre les verdicts de la pièce ACCEPTÉE (elle doit être flushée).
 
-    SAVEPOINT : une écriture qui casse laisse sinon la transaction du dépôt
-    avortée, et le commit qui suit ferait perdre la pièce elle-même. Une
-    erreur ici ne remet jamais le dépôt en cause : elle est journalisée."""
+    Rejoue la lecture déterministe : c'est local et rapide, et cela évite
+    d'imposer au socle une API d'écriture séparée. Une erreur ici ne remet
+    jamais le dépôt en cause : la pièce est déjà au dossier, le CGP la
+    verra, l'analyse repassera dessus.
+
+    D'où le SAVEPOINT : une écriture qui casse en cours de route laisse
+    sinon la transaction du dépôt avortée, et le commit qui suit ferait
+    perdre la pièce elle-même. Il suppose la convention du repo (seul le
+    routeur commite) : un socle qui commiterait lui-même relâcherait ce
+    point de sauvegarde sous nos pieds.
+
+    `a_conclu` vient du contrôle qui précède (`Controle.a_conclu`) : faux, la
+    pièce ne s'est pas laissé lire, et l'abstention s'écrit noir sur blanc
+    plutôt que de se lire « rien à signaler » sur la fiche.
+    """
     try:
         with session.begin_nested():
-            return analyser_et_controler(session, piece, contenu)
+            verdicts = _analyser_et_controler(session, piece, contenu)
+            if not a_conclu:
+                dire_l_abstention(session, piece, verdicts)
+            # La liste rendue ne porte PAS l'abstention : elle sert la
+            # réponse au client, à qui cette phrase ne s'adresse pas.
+            return verdicts
     except Exception:
         journal.exception("controle_depot: verdicts non persistés")
         return []
@@ -130,7 +302,7 @@ def verdicts_clients_par_piece(
     """Les verdicts déjà persistés, par pièce, en langue client :
     le client revient sur son lien et retrouve l'état de ce qu'il a envoyé.
     Aucune réanalyse : on relit ce que le dépôt (ou le CGP) a posé."""
-    modele = VerdictPiece
+    modele = _modele_verdict()
     if not piece_ids:
         return {}
     try:

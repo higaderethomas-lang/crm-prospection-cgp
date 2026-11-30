@@ -85,7 +85,12 @@ class PieceRecue(BaseModel):
 
     `id` : ce que le client vise pour retirer SA pièce
     (`DELETE /depot/{jeton}/pieces/{id}`). Il ne sort que pour les pièces
-    de ce lien, déjà nommées ici."""
+    de ce lien, déjà nommées ici.
+
+    `hors_demande` : le type RECONNU par la lecture sûre de la pièce, en
+    clair (mot du référentiel), quand il n'est AUCUNE des pièces demandées
+    au client. Nul sinon, et nul quand rien n'a été reconnu : le portail
+    demande alors « Est-ce une erreur ? »."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -95,6 +100,7 @@ class PieceRecue(BaseModel):
     type_piece: str | None
     deposee_le: datetime
     verdicts: list[VerdictClientDepot] = []
+    hors_demande: str | None = None
 
     @field_serializer("deposee_le")
     def _serialiser_dates(self, valeur: datetime) -> str:

@@ -131,3 +131,33 @@ def _pdf_cni(expiration: str = "300214") -> bytes:
             mrz_td1(expiration=expiration).split("\n"),
         ]
     )
+
+
+# Une quittance de loyer au nom du client, émise par un bailleur inventé. Elle
+# se lit sans émetteur connu (la nature « quittance » suffit) : aucune
+# entreprise réelle dans les échantillons.
+QUITTANCE_LOYER = [
+    "QUITTANCE DE LOYER",
+    "Date de la quittance : 12/06/2026",
+    "Bailleur : SCI Les Tilleuls",
+    "Locataire",
+    "Monsieur Julien MERCIER",
+    "42 rue de la Republique",
+    "69002 LYON",
+    "Loyer : 650,00 EUR",
+]
+
+
+def quittance(date_quittance: str = "12/06/2026", locataire: str = "Monsieur Julien MERCIER",
+              voie: str = "42 rue de la Republique", ville: str = "69002 LYON") -> list[str]:
+    """La quittance de loyer, ses champs au choix du test."""
+    return [
+        "QUITTANCE DE LOYER",
+        f"Date de la quittance : {date_quittance}",
+        "Bailleur : SCI Les Tilleuls",
+        "Locataire",
+        locataire,
+        voie,
+        ville,
+        "Loyer : 650,00 EUR",
+    ]

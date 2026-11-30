@@ -372,8 +372,13 @@ export function sectionDuChampBilan(
     const societe = SECTION_PAR_CHAMP_SOCIETE[champ];
     if (societe) return societe;
   }
+  // Le revenu annuel est un champ de la personne, mais il se corrige là où
+  // le conseiller lit les revenus : la section Revenus, pas l'état civil.
+  if (CHAMPS_DES_REVENUS.has(champ)) return "revenus-charges";
   return SECTION_PAR_RACINE[champ.split(".")[0]] ?? null;
 }
+
+const CHAMPS_DES_REVENUS = new Set(["personne1.revenuAnnuel", "personne2.revenuAnnuel"]);
 
 /* Champs booléens de FicheData proposables par l'analyse : leurs valeurs
    arrivent en chaînes "true"/"false". */
