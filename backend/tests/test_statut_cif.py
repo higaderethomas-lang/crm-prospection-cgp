@@ -81,7 +81,11 @@ def test_assistante_ne_modifie_pas_les_statuts(session, client):
     cabinet = make_cabinet(session)
     assistante = make_utilisateur(session, cabinet=cabinet, role="assistante")
     titulaire = _titulaire(session, cabinet)
-    assert client.put(_url(cabinet), json=CIF_SEUL, headers=_entetes(assistante)).status_code == 403
+    r = client.put(_url(cabinet), json=CIF_SEUL, headers=_entetes(assistante))
+    assert r.status_code == 403
+    assert r.json()["erreur"]["message"] == "Statuts réservés au titulaire du cabinet."
+    session.refresh(cabinet)
+    assert cabinet.agrement_cif is False
     assert client.put(_url(cabinet), json=CIF_SEUL, headers=_entetes(titulaire)).status_code == 200
 
 
@@ -96,3 +100,45 @@ def test_statuts_modifies_le(session, client):
     assert client.put(_url(cabinet), json=CIF_SEUL, headers=h).status_code == 200
     session.refresh(cabinet)
     assert cabinet.statuts_modifies_le == pose
+    # Un champ suivi qui change date à nouveau.
+    r = client.put(_url(cabinet), json={**CIF_SEUL, "association_cif": "cncgp"}, headers=h)
+    assert r.status_code == 200
+    session.refresh(cabinet)
+    assert cabinet.statuts_modifies_le > pose
+
+
+def _patch(client, cabinet, utilisateur, **corps):
+    return client.patch(
+        f"/api/v1/administration/cabinets/{cabinet.id}", json=corps, headers=_entetes(utilisateur)
+    )
+
+
+def test_patch_conditions_mission_et_rto(session, client):
+    cabinet = make_cabinet(session)
+    corps = {
+        "conditions_mission_cif": {
+            "mode_remuneration": "mixte", "honoraires_montant": "1500",
+            "duree_mois": 12, "suivi_periodique": True,
+        },
+        "rto_remuneration": "honoraires",
+        "rto_bareme": [{"libelle": "Ordre", "montant": "50"}],
+    }
+    for role in ("titulaire", "assistante"):
+        u = make_utilisateur(session, cabinet=cabinet, role=role)
+        r = _patch(client, cabinet, u, **corps)
+        assert r.status_code == 200, r.text
+        session.refresh(cabinet)
+        assert cabinet.conditions_mission_cif["duree_mois"] == 12
+        assert cabinet.rto_remuneration == "honoraires"
+        assert cabinet.rto_bareme == [{"libelle": "Ordre", "montant": "50"}]
+        assert r.json()["rto_bareme"] == [{"libelle": "Ordre", "montant": "50"}]
+        corps = {**corps, "rto_remuneration": "aucune"}
+
+
+def test_patch_rto_refus(session, client):
+    cabinet = make_cabinet(session)
+    u = make_utilisateur(session, cabinet=cabinet, role="titulaire")
+    assert _patch(client, cabinet, u, rto_bareme=None).status_code == 422
+    assert _patch(client, cabinet, u, rto_remuneration="gratuit").status_code == 422
+    session.refresh(cabinet)
+    assert cabinet.rto_bareme == [] and cabinet.rto_remuneration is None
