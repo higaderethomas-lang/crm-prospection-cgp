@@ -12,8 +12,8 @@ class TestSchema:
     def test_colonnes_et_tables(self, session):
         cabinet = make_cabinet(session)
         session.refresh(cabinet)
-        # Ni CIF ni IOBSP : aucune colonne.
-        assert not hasattr(cabinet, "agrement_cif")
+        # Pas d'IOBSP : aucune colonne. Le CIF existe, faux par défaut.
+        assert cabinet.agrement_cif is False
         assert not hasattr(cabinet, "agrement_iobsp")
         assert not hasattr(cabinet, "categorie_orias_credit")
         assert cabinet.association is None

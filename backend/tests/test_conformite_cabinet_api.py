@@ -118,15 +118,16 @@ def test_coa_sans_categorie_422(session, client, admin):
     assert r.status_code == 422 and r.json()["erreur"]["code"] == "champs_invalides"
 
 
-def test_ni_cif_ni_iobsp_dans_l_api(session, client, admin):
-    """Ni CIF ni IOBSP. La déclaration ne porte que
-    COA et carte T ; la réponse n'en dit plus rien."""
+def test_pas_d_iobsp_dans_l_api(session, client, admin):
+    """Pas d'IOBSP. La déclaration porte CIF, COA et carte T ; la réponse
+    ne dit rien du crédit."""
     cabinet = make_cabinet(session)
     r = _declarer(client, cabinet, agrement_carte_t=True)
     assert r.status_code == 200, r.text
     fiche = r.json()["cabinet"]
     assert fiche["agrement_coa"] is True and fiche["agrement_carte_t"] is True
-    assert not {"agrement_cif", "agrement_iobsp", "categorie_orias_credit"} & set(fiche)
+    assert fiche["agrement_cif"] is False
+    assert not {"agrement_iobsp", "categorie_orias_credit"} & set(fiche)
     assert [b["code"] for b in r.json()["blocs"]] == ["socle", "coa", "carte_t", "conseil"]
 
 
@@ -457,6 +458,7 @@ def test_cadre_controle_seulement_avec_coa(session, client, admin):
     (c au niveau 1) enregistre ses agréments ; avec COA, 422."""
     cabinet = make_cabinet(session)
     r = _declarer(client, cabinet, agrement_coa=False, agrement_carte_t=True,
+                  agrement_cif=True, association_cif="cncef", conseil_cif_independant=False,
                   categorie_courtier="c", niveau_conseil=1)
     assert r.status_code == 200, r.text
     r = _declarer(client, cabinet, categorie_courtier="c", niveau_conseil=1)

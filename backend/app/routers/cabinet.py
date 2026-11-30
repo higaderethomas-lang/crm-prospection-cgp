@@ -193,6 +193,7 @@ def modifier_cabinet(
             "nom", "statut", "agrement_coa", "agrement_carte_t",
             "evaluation_periodique_souscrite", "assureurs_plus_33_pct",
             "encaisse_des_fonds", "modes_remuneration", "percoit_sur_commissions",
+            "rto_bareme",
         ),
     )
     _exiger_periode_rcp_ordonnee(cabinet, champs)

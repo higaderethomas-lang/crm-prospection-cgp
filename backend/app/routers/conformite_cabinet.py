@@ -23,7 +23,7 @@ from fastapi import APIRouter, File, Form, Query, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as SessionSql
 
-from app.auth import UtilisateurDep, cabinets_visibles
+from app.auth import UtilisateurDep, cabinets_visibles, est_titulaire
 from app.db import SessionDep
 from app.erreurs import ErreurApi, introuvable
 from app.models.conformite_cabinet import Assureur, PieceCabinet
@@ -60,8 +60,16 @@ PIECES_SANS_IA = frozenset({"casier_judiciaire"})
 _journal = logging.getLogger(__name__)
 
 _CHAMPS_CABINET = (
+    "agrement_cif",
     "agrement_coa",
     "agrement_carte_t",
+    "association_cif",
+    "numero_adherent_cif",
+    "conseil_cif_independant",
+    "conditions_mission_cif",
+    "rto_remuneration",
+    "rto_bareme",
+    "statuts_modifies_le",
     "categorie_orias_assurance",
     "association",
     "encaisse_des_fonds",
@@ -72,10 +80,20 @@ _CHAMPS_CABINET = (
     "assureurs_plus_33_pct",
 )
 
+#: Les champs dont le changement date `statuts_modifies_le`.
+_CHAMPS_STATUT = (
+    "agrement_cif", "agrement_coa", "agrement_carte_t", "association",
+    "association_cif", "conseil_cif_independant",
+)
+
 
 class CorpsAgrements(BaseModel):
-    # Ni CIF ni IOBSP : les CGP de l'application ne détiennent ni l'un ni
-    # l'autre ; la carte T est portée par la structure qui habilite.
+    # Pas d'IOBSP : les CGP de l'application n'en détiennent pas ; la carte T
+    # est portée par la structure qui habilite. Le CIF se déclare ici.
+    agrement_cif: bool = False
+    association_cif: Literal["cncef", "cncgp", "anacofi", "compagnie_cgp_cif", "autre"] | None = None
+    numero_adherent_cif: str | None = None
+    conseil_cif_independant: bool | None = None
     agrement_coa: bool
     agrement_carte_t: bool
     categorie_orias_assurance: Literal["coa", "ma", "mia"] | None = None
@@ -182,8 +200,24 @@ def declarer_agrements(
     id: uuid.UUID, corps: CorpsAgrements, session: SessionDep, utilisateur: UtilisateurDep
 ) -> dict:
     cabinet = _cabinet_visible(session, utilisateur, id)
-    _exiger_ecriture(session, utilisateur, cabinet)
+    # Les statuts engagent la responsabilité du cabinet : le titulaire (ou
+    # l'admin groupe) les déclare, jamais l'assistante.
+    if utilisateur.role_global != "admin_groupe" and not est_titulaire(
+        session, utilisateur.id, cabinet.id
+    ):
+        raise ErreurApi(
+            "acces_interdit", "Statuts réservés au titulaire du cabinet.", 403
+        )
     refus: dict[str, str] = {}
+    if corps.agrement_cif:
+        if corps.association_cif is None:
+            refus["association_cif"] = "requise avec l'agrément CIF"
+        if corps.conseil_cif_independant is None:
+            refus["conseil_cif_independant"] = "requis avec l'agrément CIF"
+        if corps.encaisse_des_fonds:
+            refus["encaisse_des_fonds"] = "un CIF ne peut pas recevoir de fonds de ses clients"
+    elif not corps.agrement_coa:
+        refus["agrement_cif"] = "au moins un statut principal (CIF ou COA) est requis"
     if corps.agrement_coa:
         if corps.categorie_orias_assurance is None:
             refus["categorie_orias_assurance"] = "requise avec l'agrément COA"
@@ -206,9 +240,13 @@ def declarer_agrements(
         raise ErreurApi(
             "champs_invalides", "Déclaration d'agréments incohérente.", 422, refus
         )
-    for champ, valeur in corps.model_dump().items():
+    nouveau = corps.model_dump()
+    maintenant = datetime.now(timezone.utc)
+    if any(getattr(cabinet, champ) != nouveau[champ] for champ in _CHAMPS_STATUT):
+        cabinet.statuts_modifies_le = maintenant
+    for champ, valeur in nouveau.items():
         setattr(cabinet, champ, valeur)
-    cabinet.agrements_declares_le = datetime.now(timezone.utc)
+    cabinet.agrements_declares_le = maintenant
     session.commit()
     return _reponse(session, cabinet)
 

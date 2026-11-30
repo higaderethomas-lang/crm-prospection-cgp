@@ -181,6 +181,24 @@ CategorieOriasEnum = Literal["coa", "ma", "mia"]
 AssociationEnum = Literal[
     "cncgp", "anacofi", "cncef", "compagnie_cgp_cif", "endya", "planete_csca", "autre",
 ]
+AssociationCifEnum = Literal["cncef", "cncgp", "anacofi", "compagnie_cgp_cif", "autre"]
+RtoRemunerationEnum = Literal["aucune", "honoraires"]
+
+
+class ConditionsMissionCif(BaseModel):
+    """Les conditions de la mission CIF, telles que la lettre de mission les reprend."""
+
+    mode_remuneration: Literal["honoraires", "commissions", "mixte"]
+    honoraires_montant: str
+    duree_mois: int
+    suivi_periodique: bool
+
+
+class LigneBaremeRto(BaseModel):
+    libelle: str
+    montant: str
+
+
 NomAssureur = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
                                                max_length=200), SansOctetNul]
 
@@ -218,6 +236,14 @@ class FicheCabinet(BaseModel):
     agrement_carte_t: bool
     categorie_orias_assurance: CategorieOriasEnum | None = None
     association: AssociationEnum | None = None
+    agrement_cif: bool = False
+    association_cif: AssociationCifEnum | None = None
+    numero_adherent_cif: str | None = None
+    conseil_cif_independant: bool | None = None
+    conditions_mission_cif: ConditionsMissionCif | None = None
+    rto_remuneration: RtoRemunerationEnum | None = None
+    rto_bareme: list[LigneBaremeRto] = []
+    statuts_modifies_le: datetime | None = None
     evaluation_periodique_souscrite: bool = False
     assureurs_plus_33_pct: list[str] = []
     nom_commercial: str | None = None
@@ -293,6 +319,11 @@ class CabinetPatch(BaseModel):
     agrement_carte_t: bool | None = None
     categorie_orias_assurance: CategorieOriasEnum | None = None
     association: AssociationEnum | None = None
+    # Titulaire et assistante : les conditions de la mission et la rémunération
+    # RTO ne sont pas des statuts (ceux-ci passent par PUT /agrements).
+    conditions_mission_cif: ConditionsMissionCif | None = None
+    rto_remuneration: RtoRemunerationEnum | None = None
+    rto_bareme: list[LigneBaremeRto] | None = None
     evaluation_periodique_souscrite: bool | None = None
     assureurs_plus_33_pct: list[NomAssureur] | None = None
     # S'efface, contrairement à `nom` : un cabinet a toujours une raison

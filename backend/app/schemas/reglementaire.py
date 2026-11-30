@@ -13,7 +13,7 @@ from app.schemas.texte import SansOctetNul, TexteNonVide
 from app.services.nettoyage_html import nettoyer
 
 TypeDocumentReglementaire = Literal[
-    "der", "lettre_mission", "rapport_lcb_ft", "bilan_patrimonial",
+    "der", "lettre_mission", "rapport_lcb_ft", "bilan_patrimonial", "convention_rto",
 ]
 StatutDocumentGenere = Literal[
     "brouillon", "finalise", "envoye_signature", "signe", "refuse"

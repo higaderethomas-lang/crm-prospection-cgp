@@ -30,6 +30,8 @@ TYPE_DOCUMENT_REGLEMENTAIRE = sa.Enum(
     # `rapport_lcb_ft` = le contrôle LCB-FT du client, `bilan_patrimonial` =
     # le bilan mis en page et signé.
     "der", "lettre_mission", "rapport_lcb_ft", "bilan_patrimonial",
+    # `convention_rto` : la convention de réception-transmission d'ordres du CIF.
+    "convention_rto",
     name="type_document_reglementaire",
 )
 STATUT_DOCUMENT_GENERE = sa.Enum(

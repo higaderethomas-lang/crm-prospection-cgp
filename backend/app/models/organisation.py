@@ -190,6 +190,38 @@ class Cabinet(Base):
     agrements_declares_le: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )
+    # Statut CIF (migration 0004) : conseiller en investissements financiers.
+    agrement_cif: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, server_default=sa.false(),
+        comment="Le cabinet est CIF. Un CIF ne reçoit jamais de fonds de ses clients.",
+    )
+    association_cif: Mapped[str | None] = mapped_column(
+        ASSOCIATION_PROFESSIONNELLE, nullable=True,
+        comment="L'association professionnelle agréée du CIF (cncef, cncgp, anacofi, compagnie_cgp_cif, autre).",
+    )
+    numero_adherent_cif: Mapped[str | None] = mapped_column(
+        sa.Text, nullable=True, comment="Le numéro d'adhérent à l'association du CIF."
+    )
+    conseil_cif_independant: Mapped[bool | None] = mapped_column(
+        sa.Boolean, nullable=True,
+        comment="Le conseil en investissement est-il fourni sur base indépendante ? Nul tant que non déclaré.",
+    )
+    conditions_mission_cif: Mapped[dict | None] = mapped_column(
+        JSONB, nullable=True,
+        comment="Conditions de la mission CIF : mode_remuneration (honoraires, commissions, mixte), honoraires_montant, duree_mois, suivi_periodique.",
+    )
+    rto_remuneration: Mapped[str | None] = mapped_column(
+        sa.Text, nullable=True,
+        comment="Rémunération de la réception-transmission d'ordres : aucune ou honoraires.",
+    )
+    rto_bareme: Mapped[list] = mapped_column(
+        JSONB, nullable=False, server_default=sa.text("'[]'::jsonb"),
+        comment="Barème d'honoraires RTO : liste de {libelle, montant}.",
+    )
+    statuts_modifies_le: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True,
+        comment="Dernier changement d'un statut (CIF, COA, carte T, association, indépendance).",
+    )
     evaluation_periodique_souscrite: Mapped[bool] = mapped_column(
         sa.Boolean, nullable=False, server_default=sa.false()
     )
