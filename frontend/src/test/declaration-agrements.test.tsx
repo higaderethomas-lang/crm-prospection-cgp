@@ -95,15 +95,33 @@ describe("DeclarationAgrements", () => {
     expect(bouton()).not.toBeDisabled();
   });
 
-  it("CIF coché : « encaisse des fonds » se décoche et se grise", () => {
+  it("CIF sans COA : « encaisse des fonds » se décoche et se grise", () => {
     rendre({ agrement_coa: true, categorie_orias_assurance: "coa", categorie_courtier: "b", niveau_conseil: 1, encaisse_des_fonds: true });
     const encaisse = screen.getByRole("checkbox", { name: "Le cabinet encaisse des fonds" });
     expect(encaisse).toBeChecked();
     expect(encaisse).not.toBeDisabled();
+    fireEvent.click(coa());
     fireEvent.click(screen.getByRole("checkbox", { name: "CIF" }));
     expect(encaisse).not.toBeChecked();
     expect(encaisse).toBeDisabled();
-    expect(screen.getByText("Un CIF ne reçoit pas de fonds de ses clients.")).toBeInTheDocument();
+    expect(screen.getByText("Un CIF sans agrément COA ne reçoit pas de fonds de ses clients.")).toBeInTheDocument();
+  });
+
+  it("CIF et COA : « encaisse des fonds » reste coché, actif, et part au serveur", async () => {
+    declarerMock.mockResolvedValue({});
+    rendre({ agrement_coa: true, categorie_orias_assurance: "coa", categorie_courtier: "b", niveau_conseil: 1, encaisse_des_fonds: true });
+    const encaisse = screen.getByRole("checkbox", { name: "Le cabinet encaisse des fonds" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "CIF" }));
+    expect(encaisse).toBeChecked();
+    expect(encaisse).not.toBeDisabled();
+    expect(screen.queryByText(/ne reçoit pas de fonds/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Association CIF"), { target: { value: "cncef" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Conseil non indépendant" }));
+    fireEvent.click(bouton());
+    await waitFor(() => expect(declarerMock).toHaveBeenCalledTimes(1));
+    expect(declarerMock.mock.calls[0][1]).toMatchObject({
+      agrement_cif: true, agrement_coa: true, encaisse_des_fonds: true,
+    });
   });
 
   it("CIF seul : envoie le volet CIF, sans fonds reçus", async () => {

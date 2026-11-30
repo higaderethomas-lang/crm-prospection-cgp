@@ -359,6 +359,15 @@ export default function ModalInfosCabinet({
     if (conseilTouche && champs.niveau_conseil === 1 && champs.categorie_courtier === "c") {
       refus.niveau_conseil = "La catégorie c suppose le niveau de conseil 2 ou 3.";
     }
+    // Un CIF sans COA ne reçoit pas de fonds de ses clients (même règle que
+    // le serveur, `fiche_cabinet.refus_statut`) ; avec le COA, l'encaissement
+    // se fait au titre de l'assurance.
+    const statutTouche =
+      champs.encaisse_des_fonds !== cabinet.encaisse_des_fonds
+      || champs.agrement_coa !== cabinet.agrement_coa;
+    if (statutTouche && cabinet.agrement_cif && !champs.agrement_coa && champs.encaisse_des_fonds) {
+      refus.encaisse_des_fonds = "Un CIF sans agrément COA ne reçoit pas de fonds de ses clients.";
+    }
     return refus;
   };
 
@@ -665,6 +674,7 @@ export default function ModalInfosCabinet({
               />
               <span className="text-sm">Le cabinet encaisse des fonds (garantie financière obligatoire)</span>
             </label>
+            {refusSous("encaisse_des_fonds")}
             {champs.encaisse_des_fonds && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {champTexte("garantie_financiere_assureur", "Assureur de la garantie financière")}

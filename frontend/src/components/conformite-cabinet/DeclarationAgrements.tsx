@@ -13,8 +13,10 @@
  *
  * Trois statuts : CIF, COA et carte T (pas d'IOBSP). Au moins CIF ou COA.
  * Le CIF coché demande son association agréée AMF (cinq valeurs), le numéro
- * d'adhérent et la nature du conseil (indépendant ou non) ; un CIF ne reçoit
- * pas de fonds de ses clients, « encaisse des fonds » se décoche et se grise.
+ * d'adhérent et la nature du conseil (indépendant ou non) ; un CIF sans COA
+ * ne reçoit pas de fonds de ses clients, « encaisse des fonds » se décoche et
+ * se grise. CIF et COA : l'encaissement reste possible au titre de
+ * l'assurance (garantie financière).
  * Ce sont des statuts : seul le titulaire (ou l'admin groupe) les déclare, le
  * serveur refuse les autres (403). Les modifier fait passer les DER et
  * lettres de mission déjà signés « à mettre à jour ». Le courtier mandant
@@ -126,16 +128,24 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
   const { compteRendu, refus, effacer } = useCompteRendu();
 
   const mia = coa && catAssurance === "mia";
+  // Même règle que le serveur (`fiche_cabinet.refus_statut`) : seul un CIF
+  // sans COA ne peut pas encaisser de fonds.
+  const sansFonds = cif && !coa;
   const refusLocal = coa ? refusCombinaison(categorie, niveau) : null;
   const manque = coa && !catAssurance;
   const sansStatut = !cif && !coa;
   const manqueCif = cif && (!associationCif || independant === null);
   const invalide = manque || refusLocal !== null || sansStatut || manqueCif;
 
+  // Un CIF sans COA ne reçoit pas de fonds de ses clients : la case se
+  // décoche quand la combinaison y mène. CIF et COA, elle reste telle quelle.
   function choisirCif(coche: boolean) {
     setCif(coche);
-    // Un CIF ne reçoit pas de fonds de ses clients.
-    if (coche) setEncaisse(false);
+    if (coche && !coa) setEncaisse(false);
+  }
+  function choisirCoa(coche: boolean) {
+    setCoa(coche);
+    if (!coche && cif) setEncaisse(false);
   }
 
   function choisirCatAssurance(code: CategorieOriasAssurance | null) {
@@ -174,7 +184,7 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
       agrement_coa: coa, agrement_carte_t: carteT,
       categorie_orias_assurance: coa ? catAssurance : null,
       association: association || null,
-      encaisse_des_fonds: cif ? false : encaisse,
+      encaisse_des_fonds: sansFonds ? false : encaisse,
       categorie_courtier: coa ? categorie : cab.categorie_courtier,
       niveau_conseil: coa ? niveau : cab.niveau_conseil,
       evaluation_periodique_souscrite: coa ? evaluation : cab.evaluation_periodique_souscrite,
@@ -227,7 +237,7 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
           <legend className="text-sm font-medium">Agréments détenus</legend>
           <div className="grid grid-cols-3 gap-2">
             {([
-              ["CIF", cif, choisirCif], ["COA", coa, setCoa], ["Carte T", carteT, setCarteT],
+              ["CIF", cif, choisirCif], ["COA", coa, choisirCoa], ["Carte T", carteT, setCarteT],
             ] as const).map(([nom, coche, poser]) => (
               <label key={nom} className="flex items-center gap-2 text-sm">
                 <input className="h-4 w-4 shrink-0 accent-primary" type="checkbox" checked={coche} onChange={(e) => poser(e.target.checked)} />
@@ -331,13 +341,13 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
         <div className="space-y-1">
           <label className="flex items-center gap-2 text-sm">
             <input
-              className="h-4 w-4 shrink-0 accent-primary" type="checkbox" checked={encaisse && !cif} disabled={cif}
+              className="h-4 w-4 shrink-0 accent-primary" type="checkbox" checked={encaisse && !sansFonds} disabled={sansFonds}
               onChange={(e) => setEncaisse(e.target.checked)}
             />
             Le cabinet encaisse des fonds
           </label>
-          {cif && (
-            <p className="ml-6 text-xs text-muted-foreground">Un CIF ne reçoit pas de fonds de ses clients.</p>
+          {sansFonds && (
+            <p className="ml-6 text-xs text-muted-foreground">Un CIF sans agrément COA ne reçoit pas de fonds de ses clients.</p>
           )}
           <Erreur cle="encaisse_des_fonds" />
         </div>
