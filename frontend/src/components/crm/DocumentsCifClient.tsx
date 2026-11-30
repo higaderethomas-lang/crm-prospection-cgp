@@ -57,6 +57,11 @@ function ConditionsMission({ personneId, mission, lecture }: {
   const refusMode = independant && mode !== "honoraires"
     ? "Un conseil indépendant n'est rémunéré que par honoraires."
     : null;
+  /* Même règle que la fiche du cabinet et le serveur : avec des honoraires,
+     un montant, sinon la lettre imprimerait « d'un montant de , ». */
+  const refusMontant = mode !== "commissions" && !montant.trim()
+    ? "Le montant des honoraires est requis avec des honoraires."
+    : null;
 
   async function enregistrer() {
     effacer();
@@ -100,8 +105,10 @@ function ConditionsMission({ personneId, mission, lecture }: {
           <Label htmlFor={`mission-montant-${personneId}`} className="text-xs">Montant des honoraires</Label>
           <Input
             id={`mission-montant-${personneId}`} value={montant} disabled={lecture}
-            placeholder="900 € HT" onChange={(e) => setMontant(e.target.value)}
+            placeholder="900 € HT" aria-invalid={refusMontant !== null}
+            onChange={(e) => setMontant(e.target.value)}
           />
+          {refusMontant && !lecture && <p role="alert" className="typo-erreur-champ">{refusMontant}</p>}
         </div>
         <div className="space-y-1">
           <Label htmlFor={`mission-duree-${personneId}`} className="text-xs">Durée (mois)</Label>
@@ -123,7 +130,7 @@ function ConditionsMission({ personneId, mission, lecture }: {
       {!lecture && (
         <div className="flex justify-end">
           <Button
-            size="sm" variant="outline" disabled={occupe || !dureeValide || refusMode !== null}
+            size="sm" variant="outline" disabled={occupe || !dureeValide || refusMode !== null || refusMontant !== null}
             onClick={() => void enregistrer()}
           >
             {occupe && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />}

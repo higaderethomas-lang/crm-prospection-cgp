@@ -142,3 +142,23 @@ def test_patch_rto_refus(session, client):
     assert _patch(client, cabinet, u, rto_remuneration="gratuit").status_code == 422
     session.refresh(cabinet)
     assert cabinet.rto_bareme == [] and cabinet.rto_remuneration is None
+
+
+def test_patch_conditions_mission_refus(session, client):
+    cabinet = make_cabinet(session)
+    u = make_utilisateur(session, cabinet=cabinet, role="titulaire")
+    base = {"mode_remuneration": "honoraires", "honoraires_montant": "900",
+            "duree_mois": 12, "suivi_periodique": True}
+    for mauvais in (
+        {**base, "honoraires_montant": " "},
+        {**base, "mode_remuneration": "mixte", "honoraires_montant": ""},
+        {**base, "duree_mois": 0},
+    ):
+        r = _patch(client, cabinet, u, conditions_mission_cif=mauvais)
+        assert r.status_code == 422, r.text
+    session.refresh(cabinet)
+    assert cabinet.conditions_mission_cif is None
+    r = _patch(client, cabinet, u, conditions_mission_cif={
+        **base, "mode_remuneration": "commissions", "honoraires_montant": "",
+    })
+    assert r.status_code == 200, r.text

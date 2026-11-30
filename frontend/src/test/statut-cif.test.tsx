@@ -216,6 +216,29 @@ describe("Documents CIF du client", () => {
     expect(within(section).getByRole("button", { name: "Enregistrer les conditions" })).toBeDisabled();
   });
 
+  it("avec des honoraires, le montant est requis ; des commissions s'en passent", async () => {
+    vi.spyOn(apiReglementaire, "lireMissionCif").mockResolvedValue(mission());
+    vi.spyOn(apiReglementaire, "listerDocumentsGeneres").mockResolvedValue({ elements: [] });
+    const enregistrer = vi.spyOn(apiReglementaire, "enregistrerMissionCif").mockImplementation(
+      (_p, conditions) => Promise.resolve(mission({ conditions_client: conditions })),
+    );
+    avecClient(<DocumentsCifClient personneId="p1" cabinetCif />);
+    const section = await screen.findByRole("region", { name: "Conditions de la mission" });
+    const bouton = within(section).getByRole("button", { name: "Enregistrer les conditions" });
+    fireEvent.change(within(section).getByLabelText("Montant des honoraires"), { target: { value: "  " } });
+    expect(within(section).getByText("Le montant des honoraires est requis avec des honoraires.")).toBeInTheDocument();
+    expect(bouton).toBeDisabled();
+    fireEvent.change(within(section).getByLabelText("Mode de rémunération"), { target: { value: "mixte" } });
+    expect(bouton).toBeDisabled();
+    fireEvent.change(within(section).getByLabelText("Mode de rémunération"), { target: { value: "commissions" } });
+    expect(within(section).queryByText("Le montant des honoraires est requis avec des honoraires.")).toBeNull();
+    expect(bouton).not.toBeDisabled();
+    fireEvent.click(bouton);
+    await waitFor(() => expect(enregistrer).toHaveBeenCalledWith("p1", {
+      mode_remuneration: "commissions", honoraires_montant: "", duree_mois: 12, suivi_periodique: true,
+    }));
+  });
+
   it("une lettre de mission signée avant un changement de statut porte le badge « À mettre à jour »", async () => {
     vi.spyOn(apiReglementaire, "lireMissionCif").mockResolvedValue(mission());
     vi.spyOn(apiReglementaire, "listerDocumentsGeneres").mockResolvedValue({

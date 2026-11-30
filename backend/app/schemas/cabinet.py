@@ -15,7 +15,9 @@ from pydantic import (
     Field,
     PlainSerializer,
     StringConstraints,
+    ValidationError,
     field_serializer,
+    model_validator,
 )
 
 from app.schemas.adresses_mail import AdresseMail
@@ -186,12 +188,38 @@ RtoRemunerationEnum = Literal["aucune", "honoraires"]
 
 
 class ConditionsMissionCif(BaseModel):
-    """Les conditions de la mission CIF, telles que la lettre de mission les reprend."""
+    """Les conditions de la mission CIF, telles que la lettre de mission les reprend.
+
+    Le montant des honoraires est requis dès que la mission en comporte
+    (honoraires, mixte) : sans lui la lettre imprimerait « d'un montant de , ».
+    La durée est d'au moins un mois."""
 
     mode_remuneration: Literal["honoraires", "commissions", "mixte"]
     honoraires_montant: str
-    duree_mois: int
+    duree_mois: int = Field(gt=0)
     suivi_periodique: bool
+
+    @model_validator(mode="after")
+    def _montant_si_honoraires(self) -> "ConditionsMissionCif":
+        if self.mode_remuneration != "commissions" and not self.honoraires_montant.strip():
+            raise ValueError("le montant des honoraires est requis avec des honoraires.")
+        return self
+
+
+def conditions_valides(brutes: object) -> ConditionsMissionCif | None:
+    """Une valeur stockée (JSONB) relue sans faire tomber l'écran : invalide
+    (saisie d'avant les contrôles, écriture à la main), elle vaut absente."""
+    if not brutes:
+        return None
+    try:
+        return ConditionsMissionCif.model_validate(brutes)
+    except ValidationError:
+        return None
+
+
+ConditionsMissionCifLue = Annotated[
+    ConditionsMissionCif | None, BeforeValidator(conditions_valides)
+]
 
 
 class LigneBaremeRto(BaseModel):
@@ -240,7 +268,9 @@ class FicheCabinet(BaseModel):
     association_cif: AssociationCifEnum | None = None
     numero_adherent_cif: str | None = None
     conseil_cif_independant: bool | None = None
-    conditions_mission_cif: ConditionsMissionCif | None = None
+    # Lue avec indulgence : une valeur stockée invalide vaut absente, la
+    # fiche ne tombe pas en 500.
+    conditions_mission_cif: ConditionsMissionCifLue = None
     rto_remuneration: RtoRemunerationEnum | None = None
     rto_bareme: list[LigneBaremeRto] = []
     statuts_modifies_le: datetime | None = None

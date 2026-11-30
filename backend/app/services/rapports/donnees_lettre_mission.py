@@ -17,7 +17,7 @@ from app.models.crm import Personne
 from app.erreurs import ErreurApi
 from app.models.organisation import Cabinet, Utilisateur
 from app.models.reglementaire import DossierReglementaire
-from app.schemas.cabinet import ConditionsMissionCif
+from app.schemas.cabinet import conditions_valides
 from app.services.horloge import aujourdhui_paris
 from app.services.personnes import nom_affichage_py
 from app.services.rapports import donnees_der, lettre_mission, mentions
@@ -34,9 +34,12 @@ def conditions_mission(
     if cabinet is None or not cabinet.agrement_cif:
         return None
     dossier = session.get(DossierReglementaire, personne.id)
-    brutes = (dossier.donnees or {}).get("mission_cif") if dossier else None
-    brutes = brutes or cabinet.conditions_mission_cif
-    if not brutes:
+    # Une valeur stockée invalide vaut absente : celle du client cède à celle
+    # du cabinet, et sans aucune valide, le 422 ci-dessous (jamais un 500).
+    conditions = (
+        conditions_valides((dossier.donnees or {}).get("mission_cif")) if dossier else None
+    ) or conditions_valides(cabinet.conditions_mission_cif)
+    if conditions is None:
         raise ErreurApi(
             "fiche_cabinet_incomplete",
             "Les conditions de la mission de conseil ne sont renseignées ni "
@@ -44,7 +47,6 @@ def conditions_mission(
             422,
             {"conditions_mission_cif": "requises pour un cabinet CIF"},
         )
-    conditions = ConditionsMissionCif.model_validate(brutes)
     # Article L. 541-8-1 du Code monétaire et financier : un conseil
     # indépendant ne se fait pas rémunérer par des tiers.
     if cabinet.conseil_cif_independant is True and conditions.mode_remuneration != "honoraires":

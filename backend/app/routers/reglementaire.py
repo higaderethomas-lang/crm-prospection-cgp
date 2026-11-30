@@ -23,7 +23,7 @@ from app.models.reglementaire import (
     EnveloppeSignature,
     SignataireDocument,
 )
-from app.schemas.cabinet import ConditionsMissionCif
+from app.schemas.cabinet import ConditionsMissionCif, conditions_valides
 from app.schemas.reglementaire import (
     ConfirmerSignatureCorps,
     CreerDocumentGenereCorps,
@@ -378,8 +378,12 @@ def _mission_cif(session: SessionSql, personne: Personne) -> dict:
     return {
         "cabinet_cif": cif,
         "conseil_cif_independant": cabinet.conseil_cif_independant if cif else None,
-        "conditions_cabinet": cabinet.conditions_mission_cif if cif else None,
-        "conditions_client": (dossier.donnees or {}).get("mission_cif") if dossier else None,
+        # Une valeur stockée invalide vaut absente (`conditions_valides`) :
+        # l'écran repart des conditions du cabinet, sans 500.
+        "conditions_cabinet": conditions_valides(cabinet.conditions_mission_cif) if cif else None,
+        "conditions_client": (
+            conditions_valides((dossier.donnees or {}).get("mission_cif")) if dossier else None
+        ),
     }
 
 

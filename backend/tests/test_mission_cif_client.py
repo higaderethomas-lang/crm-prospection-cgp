@@ -121,3 +121,66 @@ def test_la_liste_des_documents_dit_si_le_cabinet_est_cif(
     cabinet.agrement_cif = True
     session.flush()
     assert client.get(url).json()["cabinet_cif"] is True
+
+
+def test_montant_requis_avec_des_honoraires_et_duree_positive(
+    session: SessionSql, client: TestClient, utilisateur_dev: Utilisateur
+) -> None:
+    _cabinet(session, **CIF)
+    personne = make_personne(session, prenom="Henri", nom="Bertin")
+    for mode in ("honoraires", "mixte"):
+        r = client.put(_url(personne), json={
+            **CONDITIONS, "mode_remuneration": mode, "honoraires_montant": "  ",
+        })
+        assert r.status_code == 422, r.text
+    r = client.put(_url(personne), json={**CONDITIONS, "duree_mois": 0})
+    assert r.status_code == 422, r.text
+    assert session.get(DossierReglementaire, personne.id) is None
+    # Des commissions seules se passent de montant d'honoraires.
+    r = client.put(_url(personne), json={
+        **CONDITIONS, "mode_remuneration": "commissions", "honoraires_montant": "",
+    })
+    assert r.status_code == 200, r.text
+
+
+INVALIDE = {"mode_remuneration": "honoraires", "honoraires_montant": "", "duree_mois": "x"}
+
+
+def test_valeur_stockee_invalide_vaut_absente(
+    session: SessionSql, client: TestClient, utilisateur_dev: Utilisateur
+) -> None:
+    _cabinet(session, **CIF)
+    personne = make_personne(session, prenom="Henri", nom="Bertin")
+    session.add(DossierReglementaire(personne_id=personne.id, donnees={"mission_cif": INVALIDE}))
+    session.flush()
+    r = client.get(_url(personne))
+    assert r.status_code == 200, r.text
+    assert r.json()["conditions_client"] is None
+    assert r.json()["conditions_cabinet"] == CONDITIONS
+    # La lettre retombe sur les conditions du cabinet.
+    r = client.post(
+        f"/api/v1/personnes/{personne.id}/documents-reglementaires",
+        json={"type": "lettre_mission"},
+    )
+    assert r.status_code == 201, r.text
+    assert "900 € HT" in lisible(r.json()["contenu_html"])
+
+
+def test_rien_de_valide_donne_le_422_de_la_fiche(
+    session: SessionSql, client: TestClient, utilisateur_dev: Utilisateur
+) -> None:
+    _cabinet(session, **{**CIF, "conditions_mission_cif": INVALIDE})
+    personne = make_personne(session, prenom="Henri", nom="Bertin")
+    session.add(DossierReglementaire(personne_id=personne.id, donnees={"mission_cif": INVALIDE}))
+    session.flush()
+    r = client.get(_url(personne))
+    assert r.status_code == 200, r.text
+    assert r.json()["conditions_cabinet"] is None
+    r = client.post(
+        f"/api/v1/personnes/{personne.id}/documents-reglementaires",
+        json={"type": "lettre_mission"},
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["erreur"]["code"] == "fiche_cabinet_incomplete"
+    # La fiche du cabinet se lit encore.
+    assert client.get("/api/v1/administration/mes-cabinets").status_code == 200

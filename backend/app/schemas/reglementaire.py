@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, StringConstraints, field_serializer
 
 #: La convention de date de l'API vit a un seul endroit.
-from app.schemas.cabinet import ConditionsMissionCif
+from app.schemas.cabinet import ConditionsMissionCifLue
 from app.schemas.dates import iso_z as _iso_z
 from app.schemas.texte import SansOctetNul, TexteNonVide
 from app.services.nettoyage_html import nettoyer
@@ -130,8 +130,9 @@ class MissionCifClient(BaseModel):
 
     cabinet_cif: bool
     conseil_cif_independant: bool | None
-    conditions_cabinet: ConditionsMissionCif | None
-    conditions_client: ConditionsMissionCif | None
+    # Lues avec indulgence : une valeur stockée invalide vaut absente.
+    conditions_cabinet: ConditionsMissionCifLue
+    conditions_client: ConditionsMissionCifLue
 
 
 # `SansOctetNul` sur chaque champ texte d'ENTRÉE : l'octet nul se refuse au
