@@ -99,14 +99,14 @@ SCHEMAS: dict[str, type[BaseModel]] = {
 CODES_PIECES = frozenset(p.code for p in PIECES)
 
 # Motif (mots entiers, libellé sans accent en minuscules) -> code de statut,
-# None = libellé reconnu puis ignoré. Ni CIF ni IOBSP ici : AMF/CIF et crédit/IOBSP se lisent pour être écartés, et le
+# None = libellé reconnu puis ignoré. Pas d'IOBSP ici : crédit/IOBSP se lit pour être écarté, et le
 # crédit passe AVANT la carte T (« crédit immobilier » n'est pas la carte T).
 # Mots entiers : « spécifique » ne contient pas « cif », « Elias » pas « ias ».
 _MOTS_STATUT: tuple[tuple[re.Pattern[str], str | None], ...] = tuple(
     (re.compile(motif), code)
     for motif, code in (
         (r"\b(dda|ias|coa|assurances?)\b", "coa"),
-        (r"\b(amf|cif)\b", None),
+        (r"\b(amf|cif)\b", "cif"),
         (r"\b(credit\w*|iobsp)\b", None),
         (r"\b(hoguet|carte[ _]t|immobilier\w*)\b", "carte_t"),
     )

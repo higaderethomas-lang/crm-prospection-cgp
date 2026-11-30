@@ -59,6 +59,7 @@ MOTIFS: tuple[tuple[str, str], ...] = (
     ("registre_rgpd", r"\b(?:rgpd|registre des traitements)\b"),
     ("conventions_partenaires", r"\bconvention (?:de courtage|de distribution)\b"),
     ("analyse_marche", r"\banalyse de marche\b"),
+    ("programme_activite", r"\bprogramme d.activite\b"),
 )
 # Dans le texte, « ORIAS » et « association » figurent dans l'en-tête ou le
 # pied de presque tout courrier de CGP (« ORIAS n° ... », « membre de

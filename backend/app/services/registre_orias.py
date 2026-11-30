@@ -209,9 +209,8 @@ def numero_du_detail(page: str) -> str:
 
 
 def alertes_cabinet(inscription: InscriptionOrias | None, agrements) -> list[str]:
-    """Raisons de non-conformité que le registre donne au cabinet. Seule la
-    COA se contrôle (l'application ne gère que COA et carte T, la carte T n'est
-    pas au registre de l'ORIAS). `inscription` None : rien de lu, rien à dire.
+    """Raisons de non-conformité que le registre donne au cabinet. Se contrôlent
+    la CIF et la COA (la carte T n'est pas au registre de l'ORIAS). `inscription` None : rien de lu, rien à dire.
     « Radié » exige le statut RADIE ou des catégories lues
     toutes supprimées ; aucune catégorie lue (balisage du site changé) ne
     conclut rien, la raison est opposable et non une alerte interne."""
@@ -220,12 +219,14 @@ def alertes_cabinet(inscription: InscriptionOrias | None, agrements) -> list[str
     toutes_supprimees = bool(inscription.categories) and not inscription.codes_actifs
     if inscription.statut == RADIE or toutes_supprimees:
         return [f"Registre ORIAS : n° {inscription.numero} radié du registre"]
-    if "coa" in agrements and inscription.categories and "COA" not in inscription.codes_actifs:
-        return [
-            f"Registre ORIAS : catégorie COA absente au registre (le n° {inscription.numero} "
-            f"porte {', '.join(inscription.codes_actifs)})"
-        ]
-    return []
+    if not inscription.categories:
+        return []
+    return [
+        f"Registre ORIAS : catégorie {a.upper()} absente au registre (le n° {inscription.numero} "
+        f"porte {', '.join(inscription.codes_actifs)})"
+        for a in ("cif", "coa")
+        if a in agrements and a.upper() not in inscription.codes_actifs
+    ]
 
 
 # --- La source ---------------------------------------------------------------

@@ -59,6 +59,7 @@ NOMS = [
     ("Registre RGPD et mentions d'information.pdf", "registre_rgpd"),
     ("Convention de courtage Horizon AM.pdf", "conventions_partenaires"),
     ("Analyse de marché 2026.pdf", "analyse_marche"),
+    ("Programme d'activité CIF.pdf", "programme_activite"),
 ]
 
 

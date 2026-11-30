@@ -111,7 +111,7 @@ def _codes(cabinet):
 
 
 class TestMappage:
-    def test_agrements_coa_et_carte_t_seulement(self):
+    def test_agrements_cif_coa_et_carte_t_seulement(self):
         from app.services.conformite_cabinet.mappage import (
             AGREMENTS,
             HEURES_CARTE_T_TRIENNAL,
@@ -120,10 +120,10 @@ class TestMappage:
             SEUILS_RC_PRO,
         )
 
-        assert AGREMENTS == ("coa", "carte_t")
-        assert SEUILS_RC_PRO == {"coa": (1_500_000, 2_000_000)}
+        assert AGREMENTS == ("cif", "coa", "carte_t")
+        assert SEUILS_RC_PRO == {"cif": (150_000, 300_000), "coa": (1_500_000, 2_000_000)}
         assert SEUILS_GARANTIE == {"coa": 115_000}
-        assert HEURES_FORMATION == {"coa": 15, "carte_t": 14}
+        assert HEURES_FORMATION == {"cif": 7, "coa": 15, "carte_t": 14}
         assert HEURES_CARTE_T_TRIENNAL == 42
 
     def test_coa_seul(self, session):
@@ -160,10 +160,10 @@ class TestMappage:
         from app.services.conformite_cabinet import mappage
 
         codes = {p.code for p in mappage.PIECES}
-        assert not {"carte_cci", "registre_mandats", "bareme_honoraires", "programme_activite"} & codes
+        assert not {"carte_cci", "registre_mandats", "bareme_honoraires"} & codes
         assert not hasattr(mappage, "SEUIL_GARANTIE_CARTE_T")
         for piece in mappage.PIECES:
-            assert set(piece.exigee_par) <= {"coa", "carte_t"}
+            assert set(piece.exigee_par) <= {"cif", "coa", "carte_t"}
 
     def test_aucun_agrement_aucune_piece(self, session):
         from app.services.conformite_cabinet.mappage import pieces_exigees
@@ -214,7 +214,7 @@ class TestMappage:
         assert par_code["formation"].par_personne and par_code["casier_judiciaire"].par_personne
         assert par_code["conventions_partenaires"].par_partenaire
         assert par_code["attestation_habilitation"].par_personne
-        assert len(PIECES) == 17
+        assert len(PIECES) == 18
         for piece in PIECES:
             assert "\u2014" not in piece.libelle and "\u2013" not in piece.libelle
 

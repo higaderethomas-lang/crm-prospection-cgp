@@ -51,10 +51,10 @@ def test_sans_cle_lecture_manuelle(faux, monkeypatch):
 
 
 def test_formation_statuts_normalises(faux):
-    """Ni CIF ni IOBSP : AMF et IOBSP sont lus puis ignorés."""
+    """AMF est lu comme CIF ; IOBSP est lu puis ignoré."""
     faux.rendu = {"statuts_couverts": ["DDA", "AMF", "Hoguet", "IOBSP", "assurance", "xyz"]}
     res = lecture.lire(b"%PDF", "application/pdf", "formation")
-    assert res.valeurs["statuts_couverts"] == ["coa", "carte_t"]
+    assert res.valeurs["statuts_couverts"] == ["coa", "cif", "carte_t"]
 
 
 def test_credit_immobilier_n_est_pas_la_carte_t(faux):

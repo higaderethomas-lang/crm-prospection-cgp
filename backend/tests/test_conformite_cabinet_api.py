@@ -328,9 +328,9 @@ def test_conseiller_depose_sa_formation_pas_la_rc_pro(session, client, stockage,
     pid = client.post(url, files=PDF, data={"code": "formation", "utilisateur_id": str(moi.id)},
                       headers=h).json()["piece_id"]
     v = client.post(f"/api/v1/cabinets/{cabinet.id}/pieces/{pid}/validation", headers=h,
-                    json={"valeurs": {}, "heures": 7, "statuts_couverts": ["cif"],
+                    json={"valeurs": {}, "heures": 7, "statuts_couverts": ["iobsp"],
                           "date_document": "2026-05-01"})
-    # Plus de statut CIF : refusé.
+    # Pas de statut IOBSP : refusé.
     assert v.status_code == 422, v.text
     v = client.post(f"/api/v1/cabinets/{cabinet.id}/pieces/{pid}/validation", headers=h,
                     json={"valeurs": {}, "heures": 7, "statuts_couverts": ["coa"],

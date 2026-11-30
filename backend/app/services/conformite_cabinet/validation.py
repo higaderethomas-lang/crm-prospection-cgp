@@ -35,8 +35,8 @@ class CorpsValidation(BaseModel):
     date_document: date | None = None
     date_expiration: date | None = None
     heures: Decimal | None = Field(default=None, ge=0, max_digits=6, decimal_places=2)
-    # Formation : statuts que l'attestation couvre (ni CIF ni IOBSP).
-    statuts_couverts: list[Literal["coa", "carte_t"]] | None = None
+    # Formation : statuts que l'attestation couvre (pas d'IOBSP).
+    statuts_couverts: list[Literal["cif", "coa", "carte_t"]] | None = None
 
 
 def _nombre(brut: Any) -> int | float | None:
@@ -165,10 +165,16 @@ def _ecrire_fiche(cabinet: Cabinet, piece: PieceCabinet, valeurs: dict[str, Any]
     elif code == "attestation_orias":
         cabinet.code_orias = valeurs.get("numero_orias") or cabinet.code_orias
     elif code == "adhesion_association":
-        cabinet.numero_cncef = valeurs.get("numero_adherent") or cabinet.numero_cncef
+        # Une seule pièce, lue pour l'association du cabinet, CIF ou COA.
         association = association_de(valeurs.get("association"))
-        if association is not None:
-            cabinet.association = association
+        if cabinet.agrement_coa or not cabinet.agrement_cif:
+            cabinet.numero_cncef = valeurs.get("numero_adherent") or cabinet.numero_cncef
+            if association is not None:
+                cabinet.association = association
+        if cabinet.agrement_cif:
+            cabinet.numero_adherent_cif = valeurs.get("numero_adherent") or cabinet.numero_adherent_cif
+            if association is not None:
+                cabinet.association_cif = association
     elif code == "kbis":
         if not cabinet.siren and valeurs.get("siren"):
             cabinet.siren = str(valeurs["siren"])

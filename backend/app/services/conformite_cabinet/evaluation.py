@@ -50,11 +50,12 @@ JOURS_A_RENOUVELER_CARTE_T = 61
 
 LIBELLES_BLOCS = {
     "socle": "Socle commun",
+    "cif": "CIF",
     "coa": "COA",
     "carte_t": "Carte T",
     "conseil": "Catégorie et niveau de conseil",
 }
-_ORDRE_BLOCS = ("socle", "coa", "carte_t", "conseil")
+_ORDRE_BLOCS = ("socle", "cif", "coa", "carte_t", "conseil")
 
 ROLES_FORMES = ("titulaire", "conseiller")
 
@@ -181,11 +182,12 @@ def controles_legaux(
                     f"({_nom_agrement(a)})"
                 )
     elif code == "attestation_orias":
-        # Seule la COA s'immatricule à l'ORIAS ici (ni CIF ni IOBSP) : une
-        # autre catégorie lue ne compte pour rien.
+        # CIF et COA s'immatriculent à l'ORIAS (la carte T non) : une autre
+        # catégorie lue ne compte pour rien.
         couvertes = {str(c).lower() for c in (valeurs.get("categories") or [])}
-        if "coa" in agrements and "coa" not in couvertes:
-            raisons.append("Attestation ORIAS : catégorie COA absente")
+        for a in ("cif", "coa"):
+            if a in agrements and a not in couvertes:
+                raisons.append(f"Attestation ORIAS : catégorie {_nom_agrement(a)} absente")
         # Le registre lu à la validation (radié, COA supprimée) prime sur le papier.
         raisons += alertes_cabinet(inscription_rangee(valeurs), agrements)
     elif code in _MOINS_TROIS_MOIS:
