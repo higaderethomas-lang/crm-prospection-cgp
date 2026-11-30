@@ -6,6 +6,7 @@
  */
 import type { ListeElements } from "@/lib/api-types";
 import { requete } from "@/lib/api-core";
+import type { AssociationCif, ConditionsMissionCif } from "@/lib/api-conformite-cabinet";
 
 /* Les erreurs se traduisent par `messageErreur` (`lib/erreurs.ts`), pas par
  * une copie locale.
@@ -34,6 +35,9 @@ interface CabinetElement {
   statut: StatutCabinet;
   agrement_coa: boolean;
   agrement_carte_t: boolean;
+  /** Statut CIF. Facultatif au type : un serveur antérieur ne le sert pas,
+   *  il vaut alors « pas de CIF ». */
+  agrement_cif?: boolean;
   reseau_id: string;
   created_at: string;
   updated_at: string;
@@ -98,6 +102,24 @@ export interface CabinetDetail extends CabinetElement {
   rgpd_responsable: string | null;
   rgpd_dpo: string | null;
   fiche_der: FicheDer;
+  /* Le statut CIF (facultatifs au type, comme `agrement_cif`). Les statuts
+     se déclarent par `PUT /cabinets/{id}/agrements` ; les conditions de
+     mission et la RTO, réglages du cabinet, passent par le PATCH. */
+  association_cif?: AssociationCif | null;
+  numero_adherent_cif?: string | null;
+  conseil_cif_independant?: boolean | null;
+  conditions_mission_cif?: ConditionsMissionCif | null;
+  rto_remuneration?: RtoRemuneration | null;
+  rto_bareme?: LigneBaremeRto[];
+  statuts_modifies_le?: string | null;
+}
+
+export type RtoRemuneration = "aucune" | "honoraires";
+
+/** Une ligne du barème de la RTO, imprimée en annexe de la convention. */
+export interface LigneBaremeRto {
+  libelle: string;
+  montant: string;
 }
 
 export type CategorieCourtier = "a" | "b" | "c";
@@ -163,6 +185,10 @@ export interface PatchCabinetCorps {
   mediateur_site?: string | null;
   rgpd_responsable?: string | null;
   rgpd_dpo?: string | null;
+  // Titulaire et assistante : les conditions de la mission CIF et la RTO.
+  conditions_mission_cif?: ConditionsMissionCif | null;
+  rto_remuneration?: RtoRemuneration | null;
+  rto_bareme?: LigneBaremeRto[];
 }
 
 /* Stats */

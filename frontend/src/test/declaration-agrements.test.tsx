@@ -1,5 +1,6 @@
 /**
- * Déclaration des agréments : cases,
+ * Déclaration des agréments : cases (CIF, COA, carte T), volet CIF
+ * (association, numéro d'adhérent, nature du conseil, pas de fonds reçus),
  * catégories ORIAS, cadre de conseil du guide, refus local de la matrice
  * catégorie x niveau. Dates de fixtures en 2000 et 2099 seulement.
  */
@@ -17,6 +18,8 @@ vi.mock("@/lib/api-conformite-cabinet", async (importOriginal) => {
 });
 
 const VIERGE = {
+  agrement_cif: false, association_cif: null, numero_adherent_cif: null,
+  conseil_cif_independant: null,
   agrement_coa: false, agrement_carte_t: false,
   categorie_orias_assurance: null, association: null,
   encaisse_des_fonds: false, agrements_declares_le: null,
@@ -56,15 +59,109 @@ beforeEach(() => {
 });
 
 describe("DeclarationAgrements", () => {
-  it("deux cases d'agrément, ni CIF ni IOBSP", () => {
+  it("trois cases d'agrément, CIF en tête, pas d'IOBSP", () => {
     rendre();
-    expect(screen.getAllByRole("checkbox", { name: /^(COA|Carte T|CIF|IOBSP)$/ })).toHaveLength(2);
-    for (const nom of ["COA", "Carte T"]) {
+    const cases = screen.getAllByRole("checkbox", { name: /^(COA|Carte T|CIF|IOBSP)$/ });
+    expect(cases.map((c) => c.closest("label")?.textContent)).toEqual(["CIF", "COA", "Carte T"]);
+    for (const nom of ["CIF", "COA", "Carte T"]) {
       expect(screen.getByRole("checkbox", { name: nom })).not.toBeChecked();
     }
-    expect(screen.queryByRole("checkbox", { name: "CIF" })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "IOBSP" })).toBeNull();
     expect(screen.queryByText("Catégorie ORIAS (crédit)")).toBeNull();
+  });
+
+  it("ni CIF ni COA : Enregistrer est désactivé et le dit", () => {
+    rendre();
+    expect(bouton()).toBeDisabled();
+    expect(screen.getByText("Cochez au moins CIF ou COA pour enregistrer.")).toBeInTheDocument();
+  });
+
+  it("CIF coché : association CIF, numéro d'adhérent et nature du conseil", () => {
+    rendre();
+    expect(screen.queryByLabelText("Association CIF")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "CIF" }));
+    const association = screen.getByLabelText("Association CIF") as HTMLSelectElement;
+    expect(Array.from(association.options).map((o) => o.text)).toEqual([
+      "Non renseignée", "CNCEF", "CNCGP", "ANACOFI", "La Compagnie des CGP-CIF", "Autre",
+    ]);
+    expect(screen.getByLabelText("Numéro d'adhérent CIF")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Conseil indépendant" })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Conseil non indépendant" })).not.toBeChecked();
+    // Association et nature du conseil sont requises.
+    expect(bouton()).toBeDisabled();
+    fireEvent.change(association, { target: { value: "anacofi" } });
+    expect(bouton()).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "Conseil indépendant" }));
+    expect(bouton()).not.toBeDisabled();
+  });
+
+  it("CIF coché : « encaisse des fonds » se décoche et se grise", () => {
+    rendre({ agrement_coa: true, categorie_orias_assurance: "coa", categorie_courtier: "b", niveau_conseil: 1, encaisse_des_fonds: true });
+    const encaisse = screen.getByRole("checkbox", { name: "Le cabinet encaisse des fonds" });
+    expect(encaisse).toBeChecked();
+    expect(encaisse).not.toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "CIF" }));
+    expect(encaisse).not.toBeChecked();
+    expect(encaisse).toBeDisabled();
+    expect(screen.getByText("Un CIF ne reçoit pas de fonds de ses clients.")).toBeInTheDocument();
+  });
+
+  it("CIF seul : envoie le volet CIF, sans fonds reçus", async () => {
+    declarerMock.mockResolvedValue({});
+    rendre();
+    fireEvent.click(screen.getByRole("checkbox", { name: "CIF" }));
+    fireEvent.change(screen.getByLabelText("Association CIF"), { target: { value: "cncef" } });
+    fireEvent.change(screen.getByLabelText("Numéro d'adhérent CIF"), { target: { value: " CIF-4521 " } });
+    fireEvent.click(screen.getByRole("radio", { name: "Conseil non indépendant" }));
+    fireEvent.click(bouton());
+    await waitFor(() => expect(declarerMock).toHaveBeenCalledTimes(1));
+    expect(declarerMock).toHaveBeenCalledWith("c1", {
+      agrement_cif: true, association_cif: "cncef", numero_adherent_cif: "CIF-4521",
+      conseil_cif_independant: false,
+      agrement_coa: false, agrement_carte_t: false,
+      categorie_orias_assurance: null,
+      association: null, encaisse_des_fonds: false,
+      categorie_courtier: null, niveau_conseil: null,
+      evaluation_periodique_souscrite: false, assureurs_plus_33_pct: [],
+    });
+  });
+
+  it("un CIF déjà déclaré se relit, et le rappel des documents à mettre à jour s'affiche", () => {
+    rendre({
+      agrement_cif: true, association_cif: "anacofi", numero_adherent_cif: "A-12",
+      conseil_cif_independant: true, agrements_declares_le: "2000-01-02T00:00:00Z",
+    });
+    expect(screen.getByRole("checkbox", { name: "CIF" })).toBeChecked();
+    expect(screen.getByLabelText("Association CIF")).toHaveValue("anacofi");
+    expect(screen.getByLabelText("Numéro d'adhérent CIF")).toHaveValue("A-12");
+    expect(screen.getByRole("radio", { name: "Conseil indépendant" })).toBeChecked();
+    expect(screen.getByText(/fait passer les DER et lettres de mission déjà signés « à mettre à jour »/)).toBeInTheDocument();
+  });
+
+  it("première déclaration : pas de rappel des documents à mettre à jour", () => {
+    rendre();
+    expect(screen.queryByText(/à mettre à jour/)).toBeNull();
+  });
+
+  it("un refus du serveur sur le volet CIF s'affiche sous le champ", async () => {
+    const { ApiError } = await import("@/lib/api-core");
+    declarerMock.mockRejectedValue(
+      new ApiError(422, "champs_invalides", "Déclaration d'agréments incohérente.", { association_cif: "requise avec l'agrément CIF" }),
+    );
+    rendre({ agrement_cif: true, association_cif: "cncef", conseil_cif_independant: false });
+    fireEvent.click(bouton());
+    expect(await screen.findByText("requise avec l'agrément CIF")).toBeInTheDocument();
+  });
+
+  it("403 : la phrase du serveur s'affiche", async () => {
+    const { ApiError } = await import("@/lib/api-core");
+    declarerMock.mockRejectedValue(
+      new ApiError(403, "acces_interdit", "Statuts réservés au titulaire du cabinet."),
+    );
+    rendre({ agrement_coa: true, categorie_orias_assurance: "coa", categorie_courtier: "b", niveau_conseil: 1 });
+    fireEvent.click(bouton());
+    expect(await screen.findByText("Statuts réservés au titulaire du cabinet.")).toBeInTheDocument();
+    expect(onFermer).not.toHaveBeenCalled();
   });
 
   it("carte T : l'aide dit que la carte est détenue par son titulaire", () => {
@@ -122,6 +219,8 @@ describe("DeclarationAgrements", () => {
     fireEvent.click(bouton());
     await waitFor(() => expect(declarerMock).toHaveBeenCalledTimes(1));
     expect(declarerMock).toHaveBeenCalledWith("c1", {
+      agrement_cif: false, association_cif: null, numero_adherent_cif: null,
+      conseil_cif_independant: null,
       agrement_coa: true, agrement_carte_t: false,
       categorie_orias_assurance: "coa",
       association: "cncef", encaisse_des_fonds: true,

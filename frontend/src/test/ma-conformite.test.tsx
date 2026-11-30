@@ -385,10 +385,12 @@ describe("Mon cabinet : onglets, en-tête et tuiles", () => {
     expect(screen.getByText("Catégorie b · Niveau de conseil 1")).toBeInTheDocument();
     // Détenu : plein ; non détenu : barré.
     expect(screen.getByText("COA")).toHaveClass("marque-badge-info");
-    // Deux pastilles seulement, ni CIF ni IOBSP.
+    // Trois pastilles, CIF en tête ; pas d'IOBSP.
+    expect(screen.getByText("CIF")).toHaveClass("line-through");
     expect(screen.getByText("Carte T")).toHaveClass("line-through");
-    expect(screen.queryByText("CIF")).toBeNull();
     expect(screen.queryByText("IOBSP")).toBeNull();
+    const pastilles = screen.getAllByText(/^(CIF|COA|Carte T)$/).filter((e) => e.classList.contains("marque-badge"));
+    expect(pastilles.map((e) => e.textContent)).toEqual(["CIF", "COA", "Carte T"]);
     expect(screen.getAllByText("Code ORIAS").length).toBeGreaterThan(0);
     expect(screen.getAllByText("12065123").length).toBeGreaterThan(0);
     expect(screen.getByText("N° association")).toBeInTheDocument();
@@ -450,6 +452,20 @@ describe("Mon cabinet : onglets, en-tête et tuiles", () => {
     page("/mon-cabinet");
     const tuile = (await screen.findByText("Exp. RC pro")).closest("div") as HTMLElement;
     expect(await within(tuile).findByText("14/07/2098")).toBeInTheDocument();
+  });
+
+  it("cabinet CIF : la pastille CIF est pleine", async () => {
+    servi = evaluation({ cabinet: { ...CABINET_EVAL, agrement_cif: true, association_cif: "cncef", conseil_cif_independant: false } as unknown as EvaluationCabinet["cabinet"] });
+    page("/mon-cabinet");
+    await screen.findByText("Non conforme");
+    expect(screen.getByText("CIF")).toHaveClass("marque-badge-info");
+  });
+
+  it("titulaire : « Modifier mes statuts » rouvre la déclaration et son rappel", async () => {
+    page("/mon-cabinet");
+    fireEvent.click(await screen.findByRole("button", { name: "Modifier mes statuts" }));
+    expect(await screen.findByRole("dialog", { name: "Déclarer vos agréments" })).toBeInTheDocument();
+    expect(screen.getByText(/fait passer les DER et lettres de mission déjà signés « à mettre à jour »/)).toBeInTheDocument();
   });
 
   it("verdict a_declarer : badge À déclarer", async () => {

@@ -25,6 +25,7 @@ import { BoutonPdf } from "@/components/commun/BoutonsPdf";
 import { ApiError } from "@/lib/api";
 import { messageErreur } from "@/lib/erreurs";
 import { BadgeEtatDocument } from "@/components/crm/BadgeEtatDocument";
+import { BadgeAMettreAJour } from "@/components/crm/BadgeAMettreAJour";
 import { EnTeteFenetreDocument } from "@/components/crm/EnTeteFenetreDocument";
 import { GestesDocument } from "@/components/crm/GestesDocument";
 import { useContenuDocument } from "@/hooks/useContenuDocument";
@@ -429,6 +430,7 @@ export function DocumentReglementaireCard({
                   etat={doc.statut}
                   date={doc.statut === "signe" ? doc.signe_le : null}
                 />
+                {doc.a_mettre_a_jour && <BadgeAMettreAJour />}
                 {doc.statut !== "brouillon" && (
                   <GestesDocument
                     documentId={doc.id}
@@ -536,6 +538,7 @@ export function DocumentReglementaireCard({
                   date={doc.statut === "signe" ? doc.signe_le : null}
                 />
               )}
+              {doc?.a_mettre_a_jour && <BadgeAMettreAJour />}
               {/* CE QU'ON VIENT CHERCHER SUR UN DOCUMENT PRÊT : l'ouvrir dans
                   un autre onglet et le télécharger, directement depuis la
                   conformité. Un bouton « Validé » ne ferait que répéter le
@@ -594,6 +597,7 @@ export function DocumentReglementaireCard({
               date={doc.statut === "signe" ? doc.signe_le : null}
             />
           )}
+          {doc?.a_mettre_a_jour && <BadgeAMettreAJour />}
           {/* OUVRIR ET TÉLÉCHARGER, SUR LA LIGNE, directement depuis la
               conformité client. Dès que le PDF
               existe, c'est-à-dire dès la finalisation - un brouillon n'en a

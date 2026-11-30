@@ -5,7 +5,10 @@
  * Un seul endroit pour la conformité du client : c'est ailleurs dans la fiche
  * qu'on nourrit les données, c'est ici qu'elles se regroupent et que les envois
  * en signature partent. Ordre : les documents de conformité du client, puis le
- * contrôle LCB-FT.
+ * contrôle LCB-FT, puis, pour un cabinet CIF seulement, les conditions de la
+ * mission, la lettre de mission et la convention RTO (facultative) : la carte
+ * Documents les rend (`DocumentsCifClient`), la liste des étapes n'en compte
+ * aucun.
  *
  * Les questionnaires du client ont leur carte après celle des Documents : la
  * fiche la rend sous cette section (`RubriqueQuestionnaires`). Cette section ne

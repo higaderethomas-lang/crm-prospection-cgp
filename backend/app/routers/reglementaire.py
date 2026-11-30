@@ -15,7 +15,7 @@ from app.db import SessionDep
 from app.erreurs import ErreurApi, introuvable
 from app.models.crm import Personne
 from app.models.emails import EmailProgramme
-from app.models.organisation import Utilisateur
+from app.models.organisation import Cabinet, Utilisateur
 from app.models.reglementaire import DocumentGenere as DocumentGenereModele
 from app.models.reglementaire import DossierReglementaire as DossierReglementaireModele
 from app.models.reglementaire import (
@@ -23,6 +23,7 @@ from app.models.reglementaire import (
     EnveloppeSignature,
     SignataireDocument,
 )
+from app.schemas.cabinet import ConditionsMissionCif
 from app.schemas.reglementaire import (
     ConfirmerSignatureCorps,
     CreerDocumentGenereCorps,
@@ -30,6 +31,7 @@ from app.schemas.reglementaire import (
     EditerContenuCorps,
     ElementDocumentGenere,
     ListeDocumentsGeneres,
+    MissionCifClient,
 )
 from app.routers.mails import EnvoyeurDep
 from app.services import (
@@ -369,6 +371,64 @@ def apercu_du_der(
     return {"contenu_html": der.construire_html(donnees)}
 
 
+def _mission_cif(session: SessionSql, personne: Personne) -> dict:
+    cabinet = session.get(Cabinet, personne.cabinet_id) if personne.cabinet_id else None
+    dossier = session.get(DossierReglementaireModele, personne.id)
+    cif = cabinet is not None and cabinet.agrement_cif
+    return {
+        "cabinet_cif": cif,
+        "conseil_cif_independant": cabinet.conseil_cif_independant if cif else None,
+        "conditions_cabinet": cabinet.conditions_mission_cif if cif else None,
+        "conditions_client": (dossier.donnees or {}).get("mission_cif") if dossier else None,
+    }
+
+
+@router.get("/personnes/{personne_id}/mission-cif", response_model=MissionCifClient)
+def lire_mission_cif(
+    personne_id: uuid.UUID, session: SessionDep, utilisateur: UtilisateurDep
+) -> dict:
+    """Les conditions de la mission CIF du client et celles du cabinet, qui
+    pré-remplissent l'écran avant la génération de la lettre de mission."""
+    return _mission_cif(session, personne_du_perimetre(session, utilisateur, personne_id))
+
+
+@router.put("/personnes/{personne_id}/mission-cif", response_model=MissionCifClient)
+def ecrire_mission_cif(
+    personne_id: uuid.UUID,
+    corps: ConditionsMissionCif,
+    session: SessionDep,
+    utilisateur: UtilisateurDep,
+) -> dict:
+    """Les conditions retenues pour CE client, conservées dans son dossier
+    (`donnees["mission_cif"]`) : la lettre de mission les préfère à celles
+    du cabinet. Seule cette clé est écrite, le reste du dossier ne bouge pas."""
+    personne = personne_du_perimetre(session, utilisateur, personne_id)
+    cabinet = session.get(Cabinet, personne.cabinet_id) if personne.cabinet_id else None
+    if cabinet is None or not cabinet.agrement_cif:
+        raise ErreurApi(
+            "statut_cif_requis",
+            "Les conditions de la mission CIF sont réservées aux cabinets CIF.",
+            422,
+        )
+    # Article L. 541-8-1 du Code monétaire et financier, même règle qu'à la
+    # composition de la lettre (`donnees_lettre_mission.conditions_mission`).
+    if cabinet.conseil_cif_independant is True and corps.mode_remuneration != "honoraires":
+        raise ErreurApi(
+            "champs_invalides",
+            "Un conseil indépendant n'est rémunéré que par honoraires.",
+            422,
+            {"mode_remuneration": "un conseil indépendant n'est rémunéré que par honoraires"},
+        )
+    dossier = session.get(DossierReglementaireModele, personne.id)
+    if dossier is None:
+        dossier = DossierReglementaireModele(personne_id=personne.id, donnees={})
+        session.add(dossier)
+    # Nouveau dict : la mutation en place d'un JSONB ne se détecte pas.
+    dossier.donnees = {**(dossier.donnees or {}), "mission_cif": corps.model_dump()}
+    session.commit()
+    return _mission_cif(session, personne)
+
+
 @router.post(
     "/personnes/{personne_id}/documents-reglementaires",
     response_model=ElementDocumentGenere,
@@ -443,11 +503,15 @@ def lister_documents(
             )
         ).scalars():
             signataires.setdefault(ligne.document_genere_id, []).append(ligne)
+    cabinet = session.get(Cabinet, personne.cabinet_id) if personne.cabinet_id else None
     return {
         "elements": [
             element_document(session, d, signataires.get(d.id, []), avec_contenu=False)
             for d in elements
-        ]
+        ],
+        # L'écran des documents ne propose la lettre CIF et la convention RTO
+        # qu'à un cabinet CIF : il le lit ici, sans requête de plus.
+        "cabinet_cif": bool(cabinet and cabinet.agrement_cif),
     }
 
 

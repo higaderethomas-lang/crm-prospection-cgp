@@ -5,7 +5,7 @@
  */
 import { requete } from "@/lib/api";
 
-export type VueSuiviSignatures = "en_cours" | "signees";
+export type VueSuiviSignatures = "en_cours" | "signees" | "a_mettre_a_jour";
 
 export interface LigneSuiviSignature {
   document_id: string;
@@ -26,6 +26,10 @@ export interface LigneSuiviSignature {
   jours_sans_reponse: number | null;
   /** Calculé au serveur : 5 jours sans réponse et un signataire joignable. */
   a_relancer: boolean;
+  /** DER ou lettre de mission signé avant le dernier changement de statut du
+   *  cabinet. Un signal, jamais un blocage ; facultatif au type (serveur
+   *  antérieur). */
+  a_mettre_a_jour?: boolean;
 }
 
 export interface SuiviSignatures {

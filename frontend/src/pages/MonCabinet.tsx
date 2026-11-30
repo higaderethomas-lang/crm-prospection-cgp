@@ -24,8 +24,9 @@ import {
   LignesFicheCabinet, ManquesFicheDer, TuileFicheDer,
 } from "@/components/administration/FicheCabinet";
 
-/* Les deux agréments de l'en-tête. Détenu : pastille pleine ; non détenu : barrée. */
-const AGREMENTS: { cle: "agrement_coa" | "agrement_carte_t"; libelle: string }[] = [
+/* Les statuts de l'en-tête. Détenu : pastille pleine ; non détenu : barrée. */
+const AGREMENTS: { cle: "agrement_cif" | "agrement_coa" | "agrement_carte_t"; libelle: string }[] = [
+  { cle: "agrement_cif", libelle: "CIF" },
   { cle: "agrement_coa", libelle: "COA" },
   { cle: "agrement_carte_t", libelle: "Carte T" },
 ];
@@ -136,8 +137,23 @@ export default function MonCabinet() {
      cabinet, tant que les agréments n'ont jamais été déclarés et que l'on
      peut écrire. */
   const { conf, ouvrirGeste, ouvrirDeclaration, dialogues } = useGestesConformite(cabinetId);
+  /* Une déclaration enregistrée change la fiche que « Mon cabinet » lit
+     (`agrement_cif` ouvre les sections Mission CIF et RTO du formulaire) :
+     elle se relit, une fois, quand la date de déclaration bouge. */
+  const declareLe = conf?.cabinet.agrements_declares_le;
+  const declareLeVu = useRef(declareLe);
+  useEffect(() => {
+    if (declareLeVu.current !== undefined && declareLe !== undefined && declareLe !== declareLeVu.current) {
+      void charger();
+    }
+    declareLeVu.current = declareLe;
+  }, [declareLe, charger]);
   const declarationProposee = useRef(new Set<string>());
-  const peutDeclarer = elements.find((c) => c.id === cabinetId)?.modifiable ?? false;
+  /* Les statuts sont une déclaration réglementaire : le titulaire ou l'admin
+     groupe la fait (`PUT /cabinets/{id}/agrements`), pas l'assistante, que
+     le serveur refuse (403). */
+  const courant = elements.find((c) => c.id === cabinetId);
+  const peutDeclarer = courant?.mon_role === "titulaire" || moi?.role_global === "admin_groupe";
   useEffect(() => {
     if (!cabinetId || !conf || !peutDeclarer) return;
     if (conf.cabinet.agrements_declares_le !== null) return;
@@ -192,7 +208,8 @@ export default function MonCabinet() {
   /* Agréments : la lecture de la conformité, repli sur `mes-cabinets` le
      temps du chargement. */
   const agrements = conf?.cabinet ?? {
-    agrement_coa: cabinet.agrement_coa, agrement_carte_t: cabinet.agrement_carte_t,
+    agrement_cif: cabinet.agrement_cif, agrement_coa: cabinet.agrement_coa,
+    agrement_carte_t: cabinet.agrement_carte_t,
   };
   const resume = conf ? synthese(conf) : null;
 
@@ -248,6 +265,18 @@ export default function MonCabinet() {
                 <span className="ml-1 text-xs text-muted-foreground">
                   {`Catégorie ${conf.cabinet.categorie_courtier} · Niveau de conseil ${conf.cabinet.niveau_conseil}`}
                 </span>
+              )}
+              {/* Le titulaire modifie ses statuts à tout moment : la
+                  déclaration se rouvre, et rappelle ce que le changement fait
+                  aux documents déjà signés. */}
+              {peutDeclarer && conf && (
+                <Button
+                  type="button" size="sm" variant="link"
+                  className="ml-1 h-auto p-0 text-xs"
+                  onClick={ouvrirDeclaration}
+                >
+                  Modifier mes statuts
+                </Button>
               )}
             </div>
           </div>

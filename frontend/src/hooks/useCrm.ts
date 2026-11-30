@@ -174,6 +174,9 @@ export const clesCrm = {
   recherche: (terme: string) => ["crm", "recherche", terme] as const,
   dossierReglementaire: (personneId: string) =>
     ["crm", "dossier-reglementaire", personneId] as const,
+  /** Les conditions de la mission CIF du client, avec le statut CIF de
+   *  son cabinet (qui décide si la lettre CIF et la RTO se proposent). */
+  missionCif: (personneId: string) => ["crm", "mission-cif", personneId] as const,
   piecesDossier: (personneId: string) => ["crm", "pieces-dossier", personneId] as const,
   /** État du lien de dépôt de la personne (chemin du vivant compris). */
   lienDepot: (personneId: string) => ["crm", "lien-depot", personneId] as const,

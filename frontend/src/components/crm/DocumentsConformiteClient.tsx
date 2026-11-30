@@ -10,7 +10,8 @@
  *   de signature, le bandeau se teinte d'or et dit qui a signé ; signé, il se
  *   teinte de vert et dit par qui et quand ;
  * - des LIGNES homogènes (`LigneConformite`) : DER, bilan patrimonial,
- *   contrôle LCB-FT. Le pourcentage du bilan et ses champs manquants
+ *   contrôle LCB-FT ; pour un cabinet CIF, les conditions de la mission, la
+ *   lettre de mission et la convention RTO (`DocumentsCifClient`). Le pourcentage du bilan et ses champs manquants
  *   (cliquables vers le champ) passent dans la phrase d'état de sa ligne :
  *   pas de ligne « Bilan patrimonial complet » à part.
  *
@@ -38,6 +39,8 @@ import CompteRendu, { useCompteRendu } from "@/components/commun/CompteRendu";
 import { ApercuPdfDocument, CLE_APERCU_PDF } from "@/components/crm/ApercuPdfDocument";
 import { ControleLcbft } from "@/components/crm/ControleLcbft";
 import { DocumentReglementaireCard } from "@/components/crm/DocumentReglementaireCard";
+import { BadgeAMettreAJour } from "@/components/crm/BadgeAMettreAJour";
+import { DocumentsCifClient } from "@/components/crm/DocumentsCifClient";
 import { EnTeteFenetreDocument } from "@/components/crm/EnTeteFenetreDocument";
 import { EnveloppesEnCours } from "@/components/crm/EnveloppeEnCours";
 import { clesEnveloppes, EnveloppeSignatureWizard } from "@/components/crm/EnveloppeSignatureWizard";
@@ -304,7 +307,9 @@ function LigneDocument({
         rond={etape.rond}
         libelleRond={doc?.statut === "signe" ? "Signé" : undefined}
         titre={titre}
-        etat={phrase}
+        /* Signé avant un changement de statut du cabinet : le badge le
+           signale, sans rien bloquer. */
+        etat={doc?.a_mettre_a_jour ? <>{phrase} <BadgeAMettreAJour className="ml-1" /></> : phrase}
         onOuvrir={lecture ? (fige ? () => setApercu(true) : undefined) : ouvrirAilleurs}
         libelleOuvrir={titre}
         sous={<CompteRendu valeur={compteRendu} className="pt-1" />}
@@ -612,6 +617,9 @@ export function DocumentsConformiteClient({
             (`peut_controler_lcbft`), le responsable conformité contrôle sans
             écrire le dossier. */}
         <ControleLcbft personneId={personneId} modele="lcbft_client" variante="conformite" />
+        {/* Cabinet CIF : conditions de la mission, lettre de mission et
+            convention RTO (facultative). Rien pour un cabinet COA seul. */}
+        <DocumentsCifClient personneId={personneId} cabinetCif={requete.data?.cabinet_cif === true} />
       </CarteConformite>
       {wizardOuvert && (
         <EnveloppeSignatureWizard personneId={personneId} onOpenChange={setWizardOuvert} />

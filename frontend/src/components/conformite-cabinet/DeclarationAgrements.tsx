@@ -11,9 +11,14 @@
  * PROPOSÉS d'après le cadre par défaut servi par le serveur
  * (`cadre_par_defaut`), jamais écrits sans « Enregistrer ».
  *
- * Deux agréments seulement, COA et carte T : ni CIF ni IOBSP dans ce
- * périmètre. Le courtier mandant d'un MIA n'est connu que si le serveur le
- * sert (`mandant`, nul sinon).
+ * Trois statuts : CIF, COA et carte T (pas d'IOBSP). Au moins CIF ou COA.
+ * Le CIF coché demande son association agréée AMF (cinq valeurs), le numéro
+ * d'adhérent et la nature du conseil (indépendant ou non) ; un CIF ne reçoit
+ * pas de fonds de ses clients, « encaisse des fonds » se décoche et se grise.
+ * Ce sont des statuts : seul le titulaire (ou l'admin groupe) les déclare, le
+ * serveur refuse les autres (403). Les modifier fait passer les DER et
+ * lettres de mission déjà signés « à mettre à jour ». Le courtier mandant
+ * d'un MIA n'est connu que si le serveur le sert (`mandant`, nul sinon).
  */
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -24,10 +29,11 @@ import { Label } from "@/components/ui/label";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import Avertissement from "@/components/commun/Avertissement";
 import CompteRendu, { useCompteRendu } from "@/components/commun/CompteRendu";
 import {
   cleConformiteCabinet, declarerAgrements,
-  type CategorieOriasAssurance, type CorpsAgrements,
+  type AssociationCif, type CategorieOriasAssurance, type CorpsAgrements,
   type EvaluationCabinet,
 } from "@/lib/api-conformite-cabinet";
 import { ApiError } from "@/lib/api-core";
@@ -42,6 +48,13 @@ const ASSURANCE: Array<[CategorieOriasAssurance, string]> = [
 ];
 const AIDE_CARTE_T =
   "Carte T détenue par son titulaire : vous fournissez l'attestation d'habilitation et la formation immobilière.";
+/** Les associations CIF agréées par l'AMF (`AssociationCifEnum`). */
+const ASSOCIATIONS_CIF: Array<[AssociationCif, string]> = [
+  ["cncef", "CNCEF"], ["cncgp", "CNCGP"], ["anacofi", "ANACOFI"],
+  ["compagnie_cgp_cif", "La Compagnie des CGP-CIF"], ["autre", "Autre"],
+];
+const RAPPEL_STATUTS =
+  "Modifier vos statuts fait passer les DER et lettres de mission déjà signés « à mettre à jour » : vous les referez signer en revoyant vos clients.";
 const ASSOCIATIONS: Array<[string, string]> = [
   ["cncgp", "CNCGP"], ["anacofi", "ANACOFI"], ["cncef", "CNCEF"],
   ["compagnie_cgp_cif", "La Compagnie des CGP-CIF"], ["endya", "Endya"],
@@ -80,6 +93,10 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
 }) {
   const client = useQueryClient();
   const { cabinet: cab, cadre_par_defaut: cadre, mandant } = valeurs;
+  const [cif, setCif] = useState(cab.agrement_cif ?? false);
+  const [associationCif, setAssociationCif] = useState<AssociationCif | "">(cab.association_cif ?? "");
+  const [numeroCif, setNumeroCif] = useState(cab.numero_adherent_cif ?? "");
+  const [independant, setIndependant] = useState<boolean | null>(cab.conseil_cif_independant ?? null);
   const [coa, setCoa] = useState(cab.agrement_coa);
   const [carteT, setCarteT] = useState(cab.agrement_carte_t);
   const [catAssurance, setCatAssurance] = useState<CategorieOriasAssurance | null>(
@@ -111,7 +128,15 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
   const mia = coa && catAssurance === "mia";
   const refusLocal = coa ? refusCombinaison(categorie, niveau) : null;
   const manque = coa && !catAssurance;
-  const invalide = manque || refusLocal !== null;
+  const sansStatut = !cif && !coa;
+  const manqueCif = cif && (!associationCif || independant === null);
+  const invalide = manque || refusLocal !== null || sansStatut || manqueCif;
+
+  function choisirCif(coche: boolean) {
+    setCif(coche);
+    // Un CIF ne reçoit pas de fonds de ses clients.
+    if (coche) setEncaisse(false);
+  }
 
   function choisirCatAssurance(code: CategorieOriasAssurance | null) {
     setCatAssurance(code);
@@ -139,11 +164,17 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
   async function enregistrer() {
     // Sans COA, la fiche garde ce que le DER y lit déjà (le serveur remplace
     // tout) : seule la catégorie ORIAS d'assurance retombe à null.
+    // Sans CIF, les champs CIF restent ceux de la fiche (le serveur remplace
+    // tout) : décocher n'efface pas l'association déjà déclarée.
     const corps: CorpsAgrements = {
+      agrement_cif: cif,
+      association_cif: cif ? (associationCif || null) : (cab.association_cif ?? null),
+      numero_adherent_cif: cif ? (numeroCif.trim() || null) : (cab.numero_adherent_cif ?? null),
+      conseil_cif_independant: cif ? independant : (cab.conseil_cif_independant ?? null),
       agrement_coa: coa, agrement_carte_t: carteT,
       categorie_orias_assurance: coa ? catAssurance : null,
       association: association || null,
-      encaisse_des_fonds: encaisse,
+      encaisse_des_fonds: cif ? false : encaisse,
       categorie_courtier: coa ? categorie : cab.categorie_courtier,
       niveau_conseil: coa ? niveau : cab.niveau_conseil,
       evaluation_periodique_souscrite: coa ? evaluation : cab.evaluation_periodique_souscrite,
@@ -158,7 +189,10 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
       onFermer();
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) {
-        const connus = ["categorie_orias_assurance", "categorie_courtier", "niveau_conseil", "evaluation_periodique_souscrite"];
+        const connus = [
+          "agrement_cif", "association_cif", "conseil_cif_independant", "encaisse_des_fonds",
+          "categorie_orias_assurance", "categorie_courtier", "niveau_conseil", "evaluation_periodique_souscrite",
+        ];
         const entrees = Object.entries(e.details ?? {}).map(([k, v]) => [k.replace(/^body\./, ""), v] as const);
         const parChamp = Object.fromEntries(entrees.filter(([k]) => connus.includes(k)));
         setErreurs(parChamp);
@@ -191,9 +225,9 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
       <div className="space-y-5">
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Agréments détenus</legend>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {([
-              ["COA", coa, setCoa], ["Carte T", carteT, setCarteT],
+              ["CIF", cif, choisirCif], ["COA", coa, setCoa], ["Carte T", carteT, setCarteT],
             ] as const).map(([nom, coche, poser]) => (
               <label key={nom} className="flex items-center gap-2 text-sm">
                 <input className="h-4 w-4 shrink-0 accent-primary" type="checkbox" checked={coche} onChange={(e) => poser(e.target.checked)} />
@@ -202,7 +236,52 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
             ))}
           </div>
           {carteT && <p className="text-xs text-muted-foreground">{AIDE_CARTE_T}</p>}
+          <Erreur cle="agrement_cif" />
+          {sansStatut && (
+            <p className="text-xs text-muted-foreground">Cochez au moins CIF ou COA pour enregistrer.</p>
+          )}
         </fieldset>
+
+        {cif && (
+          <section aria-label="Conseiller en investissements financiers" className="space-y-3 rounded-lg border p-3">
+            <h3 className="typo-section-title">Conseiller en investissements financiers</h3>
+            <div className="space-y-1">
+              <Label htmlFor="association-cif">Association CIF</Label>
+              <select
+                id="association-cif"
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={associationCif}
+                onChange={(e) => setAssociationCif(e.target.value as AssociationCif | "")}
+              >
+                <option value="">Non renseignée</option>
+                {ASSOCIATIONS_CIF.map(([code, nom]) => <option key={code} value={code}>{nom}</option>)}
+              </select>
+              <Erreur cle="association_cif" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="numero-adherent-cif">Numéro d'adhérent CIF</Label>
+              <Input id="numero-adherent-cif" value={numeroCif} onChange={(e) => setNumeroCif(e.target.value)} />
+            </div>
+            <fieldset className="space-y-1.5">
+              <legend className="text-sm font-medium">Nature du conseil</legend>
+              {([[true, "Conseil indépendant"], [false, "Conseil non indépendant"]] as const).map(([valeur, nom]) => (
+                <label key={nom} className="flex items-center gap-2 text-sm">
+                  <input
+                    className="h-4 w-4 shrink-0 accent-primary" type="radio" name="conseil-cif"
+                    checked={independant === valeur} onChange={() => setIndependant(valeur)}
+                  />
+                  {nom}
+                </label>
+              ))}
+              <Erreur cle="conseil_cif_independant" />
+            </fieldset>
+            {manqueCif && (
+              <p className="text-xs text-muted-foreground">
+                Choisissez l'association CIF et la nature du conseil pour enregistrer.
+              </p>
+            )}
+          </section>
+        )}
 
         {coa && (
           <fieldset className="space-y-1.5">
@@ -249,10 +328,19 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
           </select>
         </div>
 
-        <label className="flex items-center gap-2 text-sm">
-          <input className="h-4 w-4 shrink-0 accent-primary" type="checkbox" checked={encaisse} onChange={(e) => setEncaisse(e.target.checked)} />
-          Le cabinet encaisse des fonds
-        </label>
+        <div className="space-y-1">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              className="h-4 w-4 shrink-0 accent-primary" type="checkbox" checked={encaisse && !cif} disabled={cif}
+              onChange={(e) => setEncaisse(e.target.checked)}
+            />
+            Le cabinet encaisse des fonds
+          </label>
+          {cif && (
+            <p className="ml-6 text-xs text-muted-foreground">Un CIF ne reçoit pas de fonds de ses clients.</p>
+          )}
+          <Erreur cle="encaisse_des_fonds" />
+        </div>
 
         {coa && (
           <section aria-label="Catégorie et niveau de conseil" className="space-y-4 rounded-lg border p-3">
@@ -351,6 +439,12 @@ function Contenu({ cabinetId, valeurs, onFermer }: {
               </div>
             )}
           </section>
+        )}
+
+        {/* Re-déclarer change des statuts : les documents déjà signés le
+            disent ensuite (« À mettre à jour »), sans rien bloquer. */}
+        {cab.agrements_declares_le !== null && (
+          <Avertissement>{RAPPEL_STATUTS}</Avertissement>
         )}
 
         <CompteRendu valeur={compteRendu} />

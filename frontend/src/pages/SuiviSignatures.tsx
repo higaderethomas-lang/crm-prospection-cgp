@@ -5,18 +5,23 @@
  *
  * « En cours » : envoyée le, client, document, conseiller, signataires, et
  * « Relancer » dès 5 jours sans réponse (le serveur le décide,
- * `a_relancer`). « Signées récemment » : les 30 derniers jours.
+ * `a_relancer`). « Signées récemment » : les 30 derniers jours. « À mettre à
+ * jour » : les DER et lettres de mission signés avant le dernier changement
+ * de statut du cabinet (`a_mettre_a_jour`), à refaire signer quand le CGP
+ * revoit le client. Un signal, jamais un blocage : le badge se lit aussi sur
+ * les lignes des deux autres vues.
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing, CheckCircle2, Loader2, Send } from "lucide-react";
+import { BellRing, CheckCircle2, Loader2, RefreshCw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import CompteRendu, { useCompteRendu } from "@/components/commun/CompteRendu";
 import { EtatVide } from "@/components/commun/EtatVide";
+import { BadgeAMettreAJour } from "@/components/crm/BadgeAMettreAJour";
 import { LigneChargement } from "@/components/crm/LigneChargement";
 import { LigneErreur } from "@/components/crm/LigneErreur";
 import {
@@ -29,6 +34,12 @@ import { nomComplet } from "@/lib/noms";
 import { cn } from "@/lib/utils";
 
 const CLE = ["suivi-signatures"] as const;
+
+const VIDE: Record<VueSuiviSignatures, string> = {
+  en_cours: "Aucun document en attente de signature.",
+  signees: "Aucune signature ces 30 derniers jours.",
+  a_mettre_a_jour: "Aucun document à mettre à jour.",
+};
 
 function depuis(jours: number | null): string {
   if (jours === null) return "";
@@ -72,7 +83,8 @@ function TableauSignatures({ vue }: { vue: VueSuiviSignatures }) {
     onError: (e) => refus(e, "La relance n'est pas partie."),
     onSettled: () => setEnCours(null),
   });
-  const signees = vue === "signees";
+  // « À mettre à jour » se lit comme les signées : des documents déjà signés.
+  const signees = vue !== "en_cours";
   const colonnes = 6;
   const lignes = q.data?.elements ?? [];
 
@@ -110,6 +122,7 @@ function TableauSignatures({ vue }: { vue: VueSuiviSignatures }) {
                 <TableCell className="whitespace-nowrap"><Client ligne={l} /></TableCell>
                 <TableCell>
                   <span className="block text-sm">{l.libelle}</span>
+                  {l.a_mettre_a_jour && <BadgeAMettreAJour className="mt-1 inline-block" />}
                   {l.en_retard && l.date_limite && (
                     <span className="block text-xs text-[hsl(var(--marque-destructive-texte))]">
                       Échéance dépassée le {dateCourte(l.date_limite)}
@@ -143,8 +156,8 @@ function TableauSignatures({ vue }: { vue: VueSuiviSignatures }) {
         </Table>
         {q.isSuccess && lignes.length === 0 && (
           <EtatVide
-            icone={signees ? CheckCircle2 : Send}
-            texte={signees ? "Aucune signature ces 30 derniers jours." : "Aucun document en attente de signature."}
+            icone={vue === "a_mettre_a_jour" ? RefreshCw : signees ? CheckCircle2 : Send}
+            texte={VIDE[vue]}
             className="py-10"
           />
         )}
@@ -171,9 +184,11 @@ export default function SuiviSignatures() {
         <TabsList>
           <TabsTrigger value="en_cours">En cours de signature{nb !== undefined ? ` (${nb})` : ""}</TabsTrigger>
           <TabsTrigger value="signees">Signées récemment</TabsTrigger>
+          <TabsTrigger value="a_mettre_a_jour">À mettre à jour</TabsTrigger>
         </TabsList>
         <TabsContent value="en_cours" className="mt-4"><TableauSignatures vue="en_cours" /></TabsContent>
         <TabsContent value="signees" className="mt-4"><TableauSignatures vue="signees" /></TabsContent>
+        <TabsContent value="a_mettre_a_jour" className="mt-4"><TableauSignatures vue="a_mettre_a_jour" /></TabsContent>
       </Tabs>
     </div>
   );

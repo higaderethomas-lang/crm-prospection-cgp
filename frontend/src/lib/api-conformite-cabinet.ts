@@ -48,8 +48,32 @@ export interface BlocEvalue {
 
 export type CategorieOriasAssurance = "coa" | "ma" | "mia";
 
-/** COA et carte T seulement : ni CIF ni IOBSP dans ce périmètre. */
+/** Les associations CIF agréées par l'AMF (`AssociationCifEnum`). */
+export type AssociationCif = "cncef" | "cncgp" | "anacofi" | "compagnie_cgp_cif" | "autre";
+
+/** Les conditions de la mission CIF (`ConditionsMissionCif`) : celles du
+ *  cabinet par défaut, ou celles d'un client (`dossier.donnees.mission_cif`). */
+export interface ConditionsMissionCif {
+  mode_remuneration: "honoraires" | "commissions" | "mixte";
+  honoraires_montant: string;
+  duree_mois: number;
+  suivi_periodique: boolean;
+}
+
+/** Les modes de rémunération de la mission CIF, dans l'ordre des écrans. */
+export const MODES_MISSION_CIF: Array<[ConditionsMissionCif["mode_remuneration"], string]> = [
+  ["honoraires", "Honoraires"], ["commissions", "Commissions"], ["mixte", "Honoraires et commissions"],
+];
+
+/** CIF, COA et carte T ; pas d'IOBSP. Les champs CIF sont facultatifs au
+ *  type : un serveur antérieur au statut CIF ne les sert pas, ils valent
+ *  alors « pas de CIF ». */
 export interface AgrementsCabinet {
+  agrement_cif?: boolean;
+  association_cif?: AssociationCif | null;
+  numero_adherent_cif?: string | null;
+  /** Requis avec le CIF : indépendant ou non (article L. 541-8-1 du CMF). */
+  conseil_cif_independant?: boolean | null;
   agrement_coa: boolean;
   agrement_carte_t: boolean;
   categorie_orias_assurance: CategorieOriasAssurance | null;
@@ -67,7 +91,13 @@ export interface EvaluationCabinet {
   conformes: number;
   total: number;
   verdict: VerdictConformite;
-  cabinet: AgrementsCabinet & { agrements_declares_le: string | null };
+  cabinet: AgrementsCabinet & {
+    agrements_declares_le: string | null;
+    /** Dernier changement de statut : les DER et lettres de mission signés
+     *  avant lui sont « à mettre à jour ». */
+    statuts_modifies_le?: string | null;
+    conditions_mission_cif?: ConditionsMissionCif | null;
+  };
   /** Le cadre proposé par défaut à la déclaration (les valeurs qui
    *  pré-remplissent le formulaire et que `hors_cadre` compare). */
   cadre_par_defaut: {

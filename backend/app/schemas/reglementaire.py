@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, StringConstraints, field_serializer
 
 #: La convention de date de l'API vit a un seul endroit.
+from app.schemas.cabinet import ConditionsMissionCif
 from app.schemas.dates import iso_z as _iso_z
 from app.schemas.texte import SansOctetNul, TexteNonVide
 from app.services.nettoyage_html import nettoyer
@@ -111,10 +112,26 @@ class ElementDocumentEnvoye(ElementDocumentGenere):
 
 class ListeDocumentsGeneres(BaseModel):
     elements: list[ElementDocumentGenere]
+    # Le cabinet de la personne est-il CIF : la lettre CIF et la convention
+    # RTO ne se proposent qu'à lui.
+    cabinet_cif: bool = False
 
 
 class CreerDocumentGenereCorps(BaseModel):
     type: TypeDocumentReglementaire
+
+
+class MissionCifClient(BaseModel):
+    """Les conditions de la mission CIF d'un client et ce qui les encadre :
+    le cabinet est-il CIF, son conseil est-il indépendant, ses conditions
+    par défaut (qui pré-remplissent l'écran). `conditions_client` est nul
+    tant que le dossier n'en porte pas : la lettre de mission prend alors
+    celles du cabinet."""
+
+    cabinet_cif: bool
+    conseil_cif_independant: bool | None
+    conditions_cabinet: ConditionsMissionCif | None
+    conditions_client: ConditionsMissionCif | None
 
 
 # `SansOctetNul` sur chaque champ texte d'ENTRÉE : l'octet nul se refuse au

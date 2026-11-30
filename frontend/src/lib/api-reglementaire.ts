@@ -14,6 +14,7 @@ import { ouvrirDocument, telechargerDocument } from "@/lib/telechargement";
 import { API_BASE_URL } from "@/lib/api-core";
 import { jetonAcces } from "@/lib/auth";
 import { erreurDeReponse } from "@/lib/api-base-client";
+import type { ConditionsMissionCif } from "@/lib/api-conformite-cabinet";
 
 export type TypeDocumentReglementaire =
   | "der"
@@ -34,7 +35,10 @@ export type TypeDocumentReglementaire =
   // Le mandat d'arbitrage lui-même (migration 0152).
   | "mandat_arbitrage"
   // La mention de non-conseil d'un retrait (migration 0187), pas encore servie.
-  | "mention_non_conseil";
+  | "mention_non_conseil"
+  // La convention de réception-transmission d'ordres : cabinets CIF seuls,
+  // facultative par client (422 `statut_cif_requis` sinon).
+  | "convention_rto";
 
 /* Un template de la liste -> son type d'API. `der` et `kyc` sont
    les valeurs stockées d'entree_relation et connaissance_client ;
@@ -83,6 +87,9 @@ const LIBELLES_TYPE_REGLEMENTAIRE = {
   /* Le mandat d'arbitrage (migration 0152) : même raison. */
   mandat_arbitrage: "Mandat d'arbitrage",
   mention_non_conseil: "Mention de non-conseil",
+  /* Hors de la checklist (`TOUS_TYPES_CONFORMITE`) : facultative, et
+     proposée aux seuls cabinets CIF. Même nom qu'au serveur. */
+  convention_rto: "Convention de réception-transmission d'ordres",
 } as Record<TypeDocumentReglementaire, string>;
 
 /* LE NOM DU RAPPORT SUIT LE CABINET : la
@@ -146,6 +153,38 @@ export interface DocumentGenere {
   /** Le serveur dit si le dépôt se propose : signature constatée à la main,
    *  exemplaire pas encore déposé. */
   depot_exemplaire_possible?: boolean;
+  /** DER ou lettre de mission signé avant le dernier changement de statut
+   *  du cabinet : à refaire signer. Un signal calculé au serveur, jamais un
+   *  blocage. Facultatif au type, comme les deux précédents. */
+  a_mettre_a_jour?: boolean;
+}
+
+/* Les conditions de la mission CIF d'un client : `dossier.donnees.mission_cif`,
+   lues avec celles du cabinet qui pré-remplissent l'écran. */
+
+export interface MissionCifClient {
+  /** Le cabinet du client est-il CIF : sans lui, ni conditions de mission
+   *  ni convention RTO (la liste des documents le dit aussi). */
+  cabinet_cif: boolean;
+  conseil_cif_independant: boolean | null;
+  conditions_cabinet: ConditionsMissionCif | null;
+  conditions_client: ConditionsMissionCif | null;
+}
+
+export function lireMissionCif(personneId: string): Promise<MissionCifClient> {
+  return requete<MissionCifClient>(`/personnes/${personneId}/mission-cif`);
+}
+
+/** 422 `statut_cif_requis` hors CIF ; 422 `champs_invalides` quand un
+ *  conseil indépendant n'est pas rémunéré par honoraires. */
+export function enregistrerMissionCif(
+  personneId: string,
+  conditions: ConditionsMissionCif,
+): Promise<MissionCifClient> {
+  return requete<MissionCifClient>(`/personnes/${personneId}/mission-cif`, {
+    method: "PUT",
+    body: JSON.stringify(conditions),
+  });
 }
 
 
@@ -173,10 +212,13 @@ export function creerDocumentGenere(
   });
 }
 
+/** `cabinet_cif` : le cabinet de la personne est CIF, la lettre CIF et la
+ *  convention RTO se proposent. Facultatif au type (serveur antérieur, ou
+ *  liste doublée en test) : absent, il vaut « pas de CIF ». */
 export function listerDocumentsGeneres(
   personneId: string,
-): Promise<{ elements: DocumentGenere[] }> {
-  return requete<{ elements: DocumentGenere[] }>(
+): Promise<{ elements: DocumentGenere[]; cabinet_cif?: boolean }> {
+  return requete<{ elements: DocumentGenere[]; cabinet_cif?: boolean }>(
     `/personnes/${personneId}/documents-reglementaires`,
   );
 }
@@ -224,7 +266,7 @@ export function recomposerDocumentGenere(documentId: string): Promise<DocumentGe
  *  brouillon se régénère, il ne se rédige pas. */
 export const TYPES_COMPOSES: readonly string[] = [
   "bilan_patrimonial", "der", "rapport_arbitrage_annuel", "mandat_arbitrage",
-  "lettre_mission", "rapport_lcb_ft", "lcb_ft_affaire",
+  "lettre_mission", "rapport_lcb_ft", "lcb_ft_affaire", "convention_rto",
 ];
 
 /** Telecharge le PDF du document, sans rien ouvrir ni faire naviguer.

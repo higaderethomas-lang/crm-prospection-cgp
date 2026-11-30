@@ -10,7 +10,10 @@
  *
  * Six sections, dans l'ordre du document d'entrée en relation : identité,
  * immatriculations et conseil, assurance et garantie, rémunération et liens,
- * réclamations et médiation, données personnelles.
+ * réclamations et médiation, données personnelles. Un cabinet CIF en a deux
+ * de plus, après la rémunération : « Mission CIF » (les conditions par
+ * défaut de la lettre de mission, ajustables par client) et « Convention
+ * RTO » (sa rémunération et son barème). Un cabinet COA seul ne les voit pas.
  *
  * Le PATCH ne porte que les champs modifiés : envoyer l'état complet
  * écraserait une valeur qu'un autre écran vient de changer, et ferait porter à
@@ -35,9 +38,10 @@ import { refusEmail, refusTelephone } from "@/lib/saisie-contact";
 import {
   modifierCabinetAdmin,
   type CabinetDetail, type CategorieCourtier,
-  type ModeRemuneration, type NiveauConseil, type PatchCabinetCorps,
-  type StatutCabinet,
+  type LigneBaremeRto, type ModeRemuneration, type NiveauConseil, type PatchCabinetCorps,
+  type RtoRemuneration, type StatutCabinet,
 } from "@/lib/api-administration";
+import { MODES_MISSION_CIF, type ConditionsMissionCif } from "@/lib/api-conformite-cabinet";
 import {
   LIBELLES_CATEGORIE, LIBELLES_MODE_REMUNERATION, LIBELLES_NIVEAU,
 } from "@/components/administration/FicheCabinet";
@@ -96,6 +100,14 @@ type Champs = Record<ChampTexte, string> & {
   statut: StatutCabinet;
   agrement_coa: boolean;
   agrement_carte_t: boolean;
+  /* CIF : les conditions par défaut de la mission, en texte le temps de la
+     saisie (vide = non renseigné), et la RTO. */
+  mission_mode: ConditionsMissionCif["mode_remuneration"] | "";
+  mission_montant: string;
+  mission_duree: string;
+  mission_suivi: boolean;
+  rto_remuneration: RtoRemuneration | "";
+  rto_bareme: LigneBaremeRto[];
 };
 
 function champsDe(cabinet: CabinetDetail): Champs {
@@ -122,6 +134,40 @@ function champsDe(cabinet: CabinetDetail): Champs {
     statut: cabinet.statut,
     agrement_coa: cabinet.agrement_coa,
     agrement_carte_t: cabinet.agrement_carte_t,
+    mission_mode: cabinet.conditions_mission_cif?.mode_remuneration ?? "",
+    mission_montant: cabinet.conditions_mission_cif?.honoraires_montant ?? "",
+    mission_duree: cabinet.conditions_mission_cif ? String(cabinet.conditions_mission_cif.duree_mois) : "",
+    mission_suivi: cabinet.conditions_mission_cif?.suivi_periodique ?? false,
+    rto_remuneration: cabinet.rto_remuneration ?? "",
+    rto_bareme: cabinet.rto_bareme ?? [],
+  };
+}
+
+/** Les conditions de mission saisies : un objet complet, rien (tout vide), ou
+ *  le motif du refus (saisie partielle, indépendant hors honoraires). */
+function missionSaisie(
+  champs: Champs, independant: boolean,
+): { conditions: ConditionsMissionCif | null; refus: string | null } {
+  const montant = champs.mission_montant.trim();
+  const duree = champs.mission_duree.trim();
+  if (!champs.mission_mode && !montant && !duree) return { conditions: null, refus: null };
+  const dureeMois = Number(duree);
+  if (!champs.mission_mode || !Number.isInteger(dureeMois) || dureeMois <= 0
+    || (champs.mission_mode !== "commissions" && !montant)) {
+    return {
+      conditions: null,
+      refus: "Mission CIF : renseignez le mode de rémunération, le montant des honoraires et la durée en mois.",
+    };
+  }
+  if (independant && champs.mission_mode !== "honoraires") {
+    return { conditions: null, refus: "Mission CIF : un conseil indépendant n'est rémunéré que par honoraires." };
+  }
+  return {
+    conditions: {
+      mode_remuneration: champs.mission_mode, honoraires_montant: montant,
+      duree_mois: dureeMois, suivi_periodique: champs.mission_suivi,
+    },
+    refus: null,
   };
 }
 
@@ -376,6 +422,24 @@ export default function ModalInfosCabinet({
         .filter((mode) => cabinet.modes_remuneration.includes(mode)).join()
     ) {
       corps.modes_remuneration = champs.modes_remuneration;
+    }
+
+    if (cabinet.agrement_cif) {
+      const mission = missionSaisie(champs, cabinet.conseil_cif_independant === true);
+      if (mission.refus) {
+        refuserFormulaire(null, mission.refus);
+        return;
+      }
+      if (JSON.stringify(mission.conditions) !== JSON.stringify(cabinet.conditions_mission_cif ?? null)) {
+        corps.conditions_mission_cif = mission.conditions;
+      }
+      const remuneration = champs.rto_remuneration || null;
+      if (remuneration !== (cabinet.rto_remuneration ?? null)) corps.rto_remuneration = remuneration;
+      // Une ligne vide ne s'imprime pas : elle ne s'enregistre pas.
+      const bareme = champs.rto_bareme
+        .map((l) => ({ libelle: l.libelle.trim(), montant: l.montant.trim() }))
+        .filter((l) => l.libelle || l.montant);
+      if (JSON.stringify(bareme) !== JSON.stringify(cabinet.rto_bareme ?? [])) corps.rto_bareme = bareme;
     }
 
     if (avecRattachement) {
@@ -663,6 +727,103 @@ export default function ModalInfosCabinet({
               aide: "Participation de plus de 10 %.",
             })}
           </Section>
+
+          {cabinet.agrement_cif && (
+            <Section titre="Mission CIF">
+              <p className="text-xs text-muted-foreground">
+                Les conditions par défaut de la lettre de mission, ajustables pour chaque client.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="cabinet-mission_mode" className="text-xs">Mode de rémunération</Label>
+                  <select
+                    id="cabinet-mission_mode"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    value={champs.mission_mode}
+                    onChange={(e) => modifier("mission_mode", e.target.value as Champs["mission_mode"])}
+                  >
+                    <option value=""></option>
+                    {MODES_MISSION_CIF.map(([code, nom]) => <option key={code} value={code}>{nom}</option>)}
+                  </select>
+                  {cabinet.conseil_cif_independant === true && (
+                    <p className="text-xs text-muted-foreground">Conseil indépendant : honoraires seulement.</p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cabinet-mission_montant" className="text-xs">Montant des honoraires</Label>
+                  <Input
+                    id="cabinet-mission_montant" placeholder="900 € HT" value={champs.mission_montant}
+                    onChange={(e) => modifier("mission_montant", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cabinet-mission_duree" className="text-xs">Durée (mois)</Label>
+                  <Input
+                    id="cabinet-mission_duree" inputMode="numeric" value={champs.mission_duree}
+                    onChange={(e) => modifier("mission_duree", e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+              </div>
+              <label className="flex items-center gap-2">
+                <Checkbox
+                  checked={champs.mission_suivi}
+                  onCheckedChange={(c) => modifier("mission_suivi", c === true)}
+                />
+                <span className="text-sm">Suivi périodique</span>
+              </label>
+            </Section>
+          )}
+
+          {cabinet.agrement_cif && (
+            <Section titre="Convention RTO">
+              <div className="space-y-1.5">
+                <Label htmlFor="cabinet-rto_remuneration" className="text-xs">Rémunération de la RTO</Label>
+                <select
+                  id="cabinet-rto_remuneration"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  value={champs.rto_remuneration}
+                  onChange={(e) => modifier("rto_remuneration", e.target.value as Champs["rto_remuneration"])}
+                >
+                  <option value=""></option>
+                  <option value="aucune">Pas de rémunération par le client</option>
+                  <option value="honoraires">Honoraires</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium">Barème, imprimé en annexe de la convention</p>
+                {champs.rto_bareme.map((ligne, i) => (
+                  <div key={i} className="flex gap-2">
+                    <Input
+                      aria-label={`Libellé de la ligne ${i + 1}`} placeholder="Ordre de souscription"
+                      value={ligne.libelle}
+                      onChange={(e) => modifier("rto_bareme", champs.rto_bareme.map(
+                        (l, j) => (j === i ? { ...l, libelle: e.target.value } : l),
+                      ))}
+                    />
+                    <Input
+                      aria-label={`Montant de la ligne ${i + 1}`} placeholder="25 € par ordre"
+                      value={ligne.montant}
+                      onChange={(e) => modifier("rto_bareme", champs.rto_bareme.map(
+                        (l, j) => (j === i ? { ...l, montant: e.target.value } : l),
+                      ))}
+                    />
+                    <Button
+                      type="button" variant="ghost" size="sm" aria-label={`Retirer la ligne ${i + 1}`}
+                      onClick={() => modifier("rto_bareme", champs.rto_bareme.filter((_, j) => j !== i))}
+                    >
+                      Retirer
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button" variant="outline" size="sm"
+                  onClick={() => modifier("rto_bareme", [...champs.rto_bareme, { libelle: "", montant: "" }])}
+                >
+                  Ajouter une ligne
+                </Button>
+              </div>
+            </Section>
+          )}
 
           <Section titre="Réclamations et médiation">
             {champTexte("reclamation_adresse", "Adresse du service réclamation")}

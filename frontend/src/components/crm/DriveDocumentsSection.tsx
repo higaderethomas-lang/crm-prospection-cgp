@@ -30,6 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Download } from "lucide-react";
 import { DossierDrive } from "@/components/crm/DossierDrive";
 import { PiecesDossierSection } from "@/components/crm/PiecesDossierSection";
+import { BadgeAMettreAJour } from "@/components/crm/BadgeAMettreAJour";
 import type { SectionBilan } from "@/lib/champs-bilan";
 import { messageErreur } from "@/lib/erreurs";
 import { dateMoyenne } from "@/lib/formats";
@@ -73,6 +74,8 @@ const CATEGORIE_PAR_TYPE: Record<TypeDocumentReglementaire, string> = {
   mandat_arbitrage: "Document réglementaire",
   /* La mention de non-conseil d'un retrait (migration 0187). */
   mention_non_conseil: "Document réglementaire",
+  /* La convention RTO (cabinets CIF) : même famille. */
+  convention_rto: "Document réglementaire",
 };
 
 interface LigneDrive {
@@ -83,6 +86,8 @@ interface LigneDrive {
    *  sa signature, sinon sa finalisation. */
   date: string;
   statut: string;
+  /** Signé avant le dernier changement de statut du cabinet : un signal. */
+  aMettreAJour?: boolean;
   telecharger: () => Promise<void>;
 }
 
@@ -95,6 +100,7 @@ function ligneDocument(
     categorie: CATEGORIE_PAR_TYPE[document.type],
     date: document.signe_le ?? document.finalise_le ?? document.genere_le,
     statut: LIBELLES_STATUT_DOCUMENT[document.statut],
+    aMettreAJour: document.a_mettre_a_jour,
     telecharger: () => telechargerPdfDocument(document.id),
   };
 }
@@ -148,6 +154,7 @@ function LignesDocuments({ lignes }: { lignes: LigneDrive[] }) {
               <span className="text-xs text-muted-foreground">
                 · {ligne.statut}
               </span>
+              {ligne.aMettreAJour && <BadgeAMettreAJour />}
             </div>
           </div>
           <Button
