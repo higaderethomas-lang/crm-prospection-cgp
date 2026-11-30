@@ -174,8 +174,12 @@ def _ecrire_fiche(cabinet: Cabinet, piece: PieceCabinet, valeurs: dict[str, Any]
             if association is not None:
                 cabinet.association = association
         if cabinet.agrement_cif:
-            cabinet.numero_adherent_cif = valeurs.get("numero_adherent") or cabinet.numero_adherent_cif
-            # Seules les associations admises au CIF (contrainte de la fiche).
+            # Seules les associations admises au CIF (contrainte de la fiche) :
+            # le numéro d'une autre association (Endya...) n'est pas un n° d'adhérent CIF.
+            if association is None or association in ASSOCIATIONS_CIF:
+                cabinet.numero_adherent_cif = (
+                    valeurs.get("numero_adherent") or cabinet.numero_adherent_cif
+                )
             if association in ASSOCIATIONS_CIF:
                 cabinet.association_cif = association
     elif code == "kbis":

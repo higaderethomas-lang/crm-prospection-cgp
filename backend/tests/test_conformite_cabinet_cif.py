@@ -147,9 +147,10 @@ def _adhesion(session, cabinet, association, numero="A123"):
 
 
 def test_adhesion_endya_ne_change_pas_l_association_cif(session):
-    cabinet = _cabinet(session, "cif", association_cif="anacofi")
+    cabinet = _cabinet(session, "cif", association_cif="anacofi", numero_adherent_cif="X1")
     _adhesion(session, cabinet, "Endya")
     assert cabinet.association_cif == "anacofi"
+    assert cabinet.numero_adherent_cif == "X1"
 
 
 def test_adhesion_cncef_renseigne_la_fiche_cif(session):
