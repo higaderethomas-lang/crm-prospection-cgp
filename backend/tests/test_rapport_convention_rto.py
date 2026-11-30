@@ -52,11 +52,12 @@ def test_rto_cabinet_cif(session: SessionSql, utilisateur_dev: Utilisateur) -> N
     assert "parts ou actions d'organismes de placement collectif" in texte
     # Le contenu d'un ordre.
     for element in ("identité du client", "sens de l'opération", "instrument",
-                    "quantité ou montant", "signature"):
+                    "quantité ou le montant", "signature"):
         assert element in texte
     assert "cinq (5) ans" in texte
     assert "Médiateur de l'AMF" in texte
     assert "17 place de la Bourse, 75082 Paris Cedex 02" in texte
+    assert "Au titre de la réception-transmission d'ordres" in texte
     assert "ne reçoit aucun fonds" in texte
     # Pas de rémunération propre : pas de barème.
     assert "Annexe" not in texte

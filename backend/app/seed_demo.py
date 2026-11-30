@@ -430,8 +430,11 @@ def _conformite_cabinet(session: SessionSql, maintenant: datetime) -> int:
         cabinet.agrement_carte_t = True
         cabinet.categorie_orias_assurance = "coa"
         cabinet.association = "autre"
-        # Le cabinet de démonstration est aussi CIF (conseil non indépendant,
-        # RTO rémunérée par honoraires).
+        cabinet.agrements_declares_le = maintenant
+    # Le cabinet de démonstration est aussi CIF (conseil non indépendant,
+    # RTO rémunérée par honoraires). À part : une base semée avant le statut
+    # CIF le reçoit au semis suivant ; un CIF déjà déclaré n'est pas touché.
+    if not cabinet.agrement_cif and cabinet.association_cif is None:
         cabinet.agrement_cif = True
         cabinet.association_cif = "cncef"
         cabinet.numero_adherent_cif = "CNCEF-0000"
@@ -442,11 +445,10 @@ def _conformite_cabinet(session: SessionSql, maintenant: datetime) -> int:
         }
         cabinet.rto_remuneration = "honoraires"
         cabinet.rto_bareme = [
-            {"libelle": "Ordre sur titres vifs", "montant": "50 €"},
+            {"libelle": "Arbitrage entre OPC", "montant": "50 €"},
             {"libelle": "Souscription de parts d'OPC", "montant": "30 €"},
         ]
         cabinet.statuts_modifies_le = maintenant
-        cabinet.agrements_declares_le = maintenant
     for rang, nom in enumerate(ASSUREURS):
         if session.get(Assureur, _id(400 + rang)) is None:
             session.add(Assureur(id=_id(400 + rang), cabinet_id=ID_CABINET, nom=nom))

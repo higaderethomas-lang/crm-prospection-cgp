@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 import sqlalchemy as sa
 from fastapi import APIRouter, File, Response, UploadFile
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session as SessionSql
 
 from app.auth import ECRITURE_DU_DOSSIER, UtilisateurDep
@@ -423,10 +424,21 @@ def ecrire_mission_cif(
             422,
             {"mode_remuneration": "un conseil indépendant n'est rémunéré que par honoraires"},
         )
-    dossier = session.get(DossierReglementaireModele, personne.id)
-    if dossier is None:
-        dossier = DossierReglementaireModele(personne_id=personne.id, donnees={})
-        session.add(dossier)
+    # La ligne créée si elle manque, sans conflit possible (deux premières
+    # écritures simultanées ne tombent pas en IntegrityError), puis
+    # verrouillée : l'écriture concurrente d'une autre clé du dossier attend
+    # au lieu d'être écrasée par la copie lue ici.
+    session.execute(
+        pg_insert(DossierReglementaireModele)
+        .values(personne_id=personne.id, donnees={})
+        .on_conflict_do_nothing(index_elements=["personne_id"])
+    )
+    dossier = session.execute(
+        sa.select(DossierReglementaireModele)
+        .where(DossierReglementaireModele.personne_id == personne.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
     # Nouveau dict : la mutation en place d'un JSONB ne se détecte pas.
     dossier.donnees = {**(dossier.donnees or {}), "mission_cif": corps.model_dump()}
     session.commit()

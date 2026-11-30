@@ -66,6 +66,42 @@ def _cif_seul(cabinet: Cabinet) -> bool:
     return bool(cabinet.agrement_cif) and not cabinet.agrement_coa
 
 
+#: Les champs dont le changement date `statuts_modifies_le` : le DER et la
+#: lettre de mission signés avant ce changement sont à mettre à jour.
+CHAMPS_STATUT: tuple[str, ...] = (
+    "agrement_cif", "agrement_coa", "agrement_carte_t", "association",
+    "association_cif", "conseil_cif_independant",
+)
+
+
+def refus_statut(
+    agrement_cif: bool | None,
+    agrement_coa: bool | None,
+    encaisse_des_fonds: bool | None,
+    champ_statut: str = "agrement_cif",
+    exiger_un_statut: bool = True,
+) -> dict[str, str]:
+    """Les deux règles du statut, jugées sur le résultat (la déclaration
+    d'agréments comme le PATCH de la fiche) : au moins un statut principal
+    (CIF ou COA), et pas d'encaissement de fonds pour un CIF sans COA. Un
+    cabinet CIF et COA peut encaisser des primes au titre de l'assurance,
+    garantie financière à l'appui (article L. 512-7 du Code des assurances) ;
+    au titre du conseil en investissements financiers, il ne reçoit aucun
+    fonds de ses clients. Rend les raisons par champ, vide si cohérent.
+
+    `exiger_un_statut=False` : la première règle ne se juge pas (un cabinet
+    qui n'a pas encore déclaré ses statuts vaut courtier, il garde sa fiche
+    modifiable)."""
+    refus: dict[str, str] = {}
+    if exiger_un_statut and not agrement_cif and not agrement_coa:
+        refus[champ_statut] = "au moins un statut principal (CIF ou COA) est requis"
+    if agrement_cif and not agrement_coa and encaisse_des_fonds:
+        refus["encaisse_des_fonds"] = (
+            "un CIF sans agrément COA ne peut pas recevoir de fonds de ses clients"
+        )
+    return refus
+
+
 # Les modes de rémunération d'un cabinet, dans l'ordre où le DER les
 # imprime (migration 0146). `combinaison` n'existe plus : c'était la coche
 # des deux premiers, la liste le dit mieux.
@@ -136,6 +172,9 @@ LIBELLE_GARANTIE_NUMERO = "N° de la garantie financière"
 LIBELLE_REMUNERATION = "Précision sur la rémunération"
 LIBELLE_NIVEAU_3 = "Niveau de conseil 3 réservé à la catégorie c"
 LIBELLE_NIVEAU_1_C = "Catégorie c : niveau de conseil 2 ou 3 (le niveau 1 est incohérent)"
+LIBELLE_INDEPENDANT_COMMISSION = (
+    "Conseil indépendant : rémunération par honoraires, sans commission"
+)
 
 
 def _renseigne(valeur: object) -> bool:
@@ -177,6 +216,15 @@ def manquants(cabinet: Cabinet) -> list[Manque]:
         cabinet.remuneration_precision
     ):
         manques.append(Manque("remuneration_precision", LIBELLE_REMUNERATION))
+    # Article L. 541-8-1 du Code monétaire et financier : un conseil
+    # indépendant n'est rémunéré que par le client. Sans COA, la commission
+    # ne peut venir que du conseil : le DER se contredirait.
+    if (
+        _cif_seul(cabinet)
+        and cabinet.conseil_cif_independant is True
+        and "commission" in modes_remuneration(cabinet)
+    ):
+        manques.append(Manque("modes_remuneration", LIBELLE_INDEPENDANT_COMMISSION))
     # Le niveau 3 (analyse impartiale d'un nombre suffisant de contrats)
     # n'existe qu'en catégorie c.
     if _cif_seul(cabinet):

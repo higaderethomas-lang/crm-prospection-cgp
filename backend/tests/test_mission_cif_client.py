@@ -184,3 +184,40 @@ def test_rien_de_valide_donne_le_422_de_la_fiche(
     assert r.json()["erreur"]["code"] == "fiche_cabinet_incomplete"
     # La fiche du cabinet se lit encore.
     assert client.get("/api/v1/administration/mes-cabinets").status_code == 200
+
+
+def test_premiere_ecriture_concurrente_sans_erreur_d_integrite(
+    session: SessionSql, client: TestClient, utilisateur_dev: Utilisateur
+) -> None:
+    """Deux premières écritures simultanées : la ligne du dossier est créée par
+    l'autre requête entre la lecture et l'insertion. Simulé en insérant la
+    ligne juste avant l'INSERT de la route, sur la même connexion : la route
+    ne tombe pas en IntegrityError (500) et garde ce que l'autre a écrit."""
+    import sqlalchemy as sa
+
+    _cabinet(session, **CIF)
+    personne = make_personne(session, prenom="Henri", nom="Bertin")
+    moteur = session.get_bind()
+    deja = []
+
+    def concurrent(conn, curseur, instruction, parametres, contexte, executemany):
+        if not deja and instruction.lstrip().upper().startswith(
+            "INSERT INTO DOSSIER_REGLEMENTAIRE"
+        ):
+            deja.append(True)
+            curseur.execute(
+                "INSERT INTO dossier_reglementaire (personne_id, donnees) "
+                "VALUES (%s, '{\"autre\": 1}'::jsonb)",
+                (personne.id,),
+            )
+
+    sa.event.listen(moteur, "before_cursor_execute", concurrent)
+    try:
+        r = client.put(_url(personne), json=CONDITIONS)
+    finally:
+        sa.event.remove(moteur, "before_cursor_execute", concurrent)
+    assert deja
+    assert r.status_code == 200, r.text
+    dossier = session.get(DossierReglementaire, personne.id)
+    session.refresh(dossier)
+    assert dossier.donnees == {"autre": 1, "mission_cif": CONDITIONS}

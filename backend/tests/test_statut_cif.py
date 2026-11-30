@@ -162,3 +162,117 @@ def test_patch_conditions_mission_refus(session, client):
         **base, "mode_remuneration": "commissions", "honoraires_montant": "",
     })
     assert r.status_code == 200, r.text
+
+
+# --- Revue finale : l'encaissement de fonds, le PATCH des statuts ---------
+
+CIF_COA = {
+    **CIF_SEUL,
+    "agrement_coa": True,
+    "categorie_orias_assurance": "coa",
+    "categorie_courtier": "b",
+    "niveau_conseil": 1,
+}
+
+
+def _admin(session: SessionSql):
+    return make_utilisateur(session, role_global="admin_groupe")
+
+
+def test_cif_et_coa_peut_encaisser_des_fonds(session, client):
+    """Seul un CIF SANS COA est privé d'encaissement : avec le COA, les
+    primes s'encaissent au titre de l'assurance."""
+    cabinet = make_cabinet(session)
+    h = _entetes(_titulaire(session, cabinet))
+    r = client.put(_url(cabinet), json={**CIF_COA, "encaisse_des_fonds": True}, headers=h)
+    assert r.status_code == 200, r.text
+    session.refresh(cabinet)
+    assert cabinet.encaisse_des_fonds is True
+
+
+def test_patch_juge_le_statut_sur_le_resultat(session, client):
+    cabinet = make_cabinet(session)
+    h = _entetes(_titulaire(session, cabinet))
+    assert client.put(_url(cabinet), json=CIF_COA, headers=h).status_code == 200
+    admin = _admin(session)
+    # CIF et COA : l'encaissement passe par le PATCH aussi.
+    r = _patch(client, cabinet, admin, encaisse_des_fonds=True)
+    assert r.status_code == 200, r.text
+    # Retirer le COA d'un CIF qui encaisse : le résultat serait incohérent.
+    r = _patch(client, cabinet, admin, agrement_coa=False)
+    assert r.status_code == 422, r.text
+    assert "encaisse_des_fonds" in r.json()["erreur"]["details"]
+    session.refresh(cabinet)
+    assert cabinet.agrement_coa is True
+    # Les deux ensemble : cohérent.
+    r = _patch(client, cabinet, admin, agrement_coa=False, encaisse_des_fonds=False)
+    assert r.status_code == 200, r.text
+    # CIF seul : l'encaissement est refusé.
+    r = _patch(client, cabinet, admin, encaisse_des_fonds=True)
+    assert r.status_code == 422, r.text
+    assert "encaisse_des_fonds" in r.json()["erreur"]["details"]
+    session.refresh(cabinet)
+    assert cabinet.encaisse_des_fonds is False
+
+
+def _cabinet_coa(session: SessionSql) -> Cabinet:
+    cabinet = make_cabinet(session)
+    cabinet.agrement_coa = True
+    session.flush()
+    return cabinet
+
+
+def test_patch_refuse_un_cabinet_sans_statut_principal(session, client):
+    cabinet = _cabinet_coa(session)
+    r = _patch(client, cabinet, _admin(session), agrement_coa=False)
+    assert r.status_code == 422, r.text
+    assert "agrement_coa" in r.json()["erreur"]["details"]
+    session.refresh(cabinet)
+    assert cabinet.agrement_coa is True
+
+
+def test_patch_d_un_statut_date_statuts_modifies_le(session, client):
+    cabinet = _cabinet_coa(session)
+    admin = _admin(session)
+    assert cabinet.statuts_modifies_le is None
+    # Un champ hors statut ne date rien.
+    assert _patch(client, cabinet, admin, nom_commercial="Autre nom").status_code == 200
+    session.refresh(cabinet)
+    assert cabinet.statuts_modifies_le is None
+    # Un statut reçu mais inchangé non plus.
+    assert _patch(client, cabinet, admin, agrement_coa=True).status_code == 200
+    session.refresh(cabinet)
+    assert cabinet.statuts_modifies_le is None
+    r = _patch(client, cabinet, admin, agrement_carte_t=True)
+    assert r.status_code == 200, r.text
+    session.refresh(cabinet)
+    pose = cabinet.statuts_modifies_le
+    assert pose is not None
+    # Servi au format de l'API (`DatetimeZ`).
+    assert r.json()["statuts_modifies_le"].endswith("Z")
+    assert _patch(client, cabinet, admin, association="cncgp").status_code == 200
+    session.refresh(cabinet)
+    assert cabinet.statuts_modifies_le > pose
+
+
+def test_octet_nul_et_longueurs_refuses(session, client):
+    cabinet = make_cabinet(session)
+    u = make_utilisateur(session, cabinet=cabinet, role="titulaire")
+    h = _entetes(u)
+    r = client.put(_url(cabinet), json={**CIF_SEUL, "numero_adherent_cif": "A\x00B"}, headers=h)
+    assert r.status_code == 422, r.text
+    r = client.put(_url(cabinet), json={**CIF_SEUL, "numero_adherent_cif": "A" * 51}, headers=h)
+    assert r.status_code == 422, r.text
+    mission = {"mode_remuneration": "honoraires", "duree_mois": 12, "suivi_periodique": True}
+    for corps in (
+        {"conditions_mission_cif": {**mission, "honoraires_montant": "9\x0000"}},
+        {"conditions_mission_cif": {**mission, "honoraires_montant": "9" * 201}},
+        {"rto_bareme": [{"libelle": "Ordre\x00", "montant": "50"}]},
+        {"rto_bareme": [{"libelle": "Ordre", "montant": "5\x000"}]},
+        {"rto_bareme": [{"libelle": "x" * 201, "montant": "50"}]},
+        {"rto_bareme": [{"libelle": "Ordre", "montant": "5" * 101}]},
+    ):
+        r = _patch(client, cabinet, u, **corps)
+        assert r.status_code == 422, (corps, r.text)
+    session.refresh(cabinet)
+    assert cabinet.rto_bareme == [] and cabinet.conditions_mission_cif is None

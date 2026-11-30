@@ -16,6 +16,7 @@ commande (`python -m app.creer_utilisateur`).
 
 import uuid
 from dataclasses import asdict
+from datetime import datetime, timezone
 from typing import Any
 
 import sqlalchemy as sa
@@ -160,6 +161,29 @@ def _exiger_niveau_coherent(cabinet: Cabinet, champs: dict[str, Any]) -> None:
     )
 
 
+def _exiger_statut_coherent(cabinet: Cabinet, champs: dict[str, Any]) -> None:
+    """Les règles du statut (`fiche_cabinet.refus_statut`), même juge que la
+    déclaration d'agréments, sur le RÉSULTAT : la fiche en base complétée de
+    ce que le PATCH reçoit. Seul un champ REÇU qui y prend part (l'agrément
+    COA, l'encaissement de fonds) déclenche le contrôle, et « au moins CIF
+    ou COA » ne se juge que sur l'agrément COA reçu : un cabinet qui n'a pas
+    encore déclaré ses statuts (ni CIF ni COA, il vaut courtier) garde sa
+    fiche modifiable."""
+    if not {"agrement_coa", "encaisse_des_fonds"} & champs.keys():
+        return
+    refus = fiche_cabinet.refus_statut(
+        cabinet.agrement_cif,
+        champs.get("agrement_coa", cabinet.agrement_coa),
+        champs.get("encaisse_des_fonds", cabinet.encaisse_des_fonds),
+        champ_statut="agrement_coa",
+        exiger_un_statut="agrement_coa" in champs,
+    )
+    if refus:
+        raise ErreurApi(
+            "champs_invalides", "Déclaration d'agréments incohérente.", 422, refus
+        )
+
+
 @router.patch("/administration/cabinets/{cabinet_id}", response_model=FicheCabinet)
 def modifier_cabinet(
     cabinet_id: uuid.UUID,
@@ -198,6 +222,12 @@ def modifier_cabinet(
     )
     _exiger_periode_rcp_ordonnee(cabinet, champs)
     _exiger_niveau_coherent(cabinet, champs)
+    _exiger_statut_coherent(cabinet, champs)
+    if any(
+        champ in champs and champs[champ] != getattr(cabinet, champ)
+        for champ in fiche_cabinet.CHAMPS_STATUT
+    ):
+        cabinet.statuts_modifies_le = datetime.now(timezone.utc)
     for champ, valeur in champs.items():
         setattr(cabinet, champ, valeur)
     session.commit()

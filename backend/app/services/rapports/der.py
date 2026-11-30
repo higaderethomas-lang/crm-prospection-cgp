@@ -158,8 +158,8 @@ def _bloc_conseil_cif(cab: IdentiteCabinet) -> Bloc:
             "réglementée par les articles L. 541-1 et suivants du Code monétaire "
             "et financier et contrôlée par l'Autorité des marchés financiers. Il "
             "fournit au client des recommandations personnalisées portant sur des "
-            "instruments financiers. Il ne détient ni fonds ni instruments "
-            "financiers du client."
+            "instruments financiers. Au titre de cette activité, il ne détient "
+            "ni fonds ni instruments financiers du client."
         )
     )
     if cab.conseil_cif_independant is True:
@@ -253,6 +253,17 @@ def _section_intermediaire(donnees: Donnees) -> Section:
             f"{_t(cab.liens_financiers)} (participation, directe ou indirecte, "
             "égale ou supérieure à 10 % des droits de vote ou du capital)."
         )
+    elif courtier and cab.agrement_cif:
+        # Courtier et CIF : les deux familles de producteurs. Le seuil de
+        # 10 % est celui du Code des assurances, il ne vaut que pour
+        # l'entreprise d'assurance.
+        liens = _p(
+            f"{nom} n'entretient pas de relation significative de nature "
+            "capitalistique ou commerciale avec une entreprise d'assurance "
+            "(participation, directe ou indirecte, supérieure à 10 % des droits "
+            "de vote ou du capital) ou avec un producteur d'instruments "
+            "financiers."
+        )
     elif courtier:
         liens = _p(
             f"{nom} n'entretient pas de relation significative de nature "
@@ -264,8 +275,7 @@ def _section_intermediaire(donnees: Donnees) -> Section:
         liens = _p(
             f"{nom} n'entretient pas de relation significative de nature "
             "capitalistique ou commerciale avec un producteur d'instruments "
-            "financiers (participation, directe ou indirecte, supérieure à "
-            "10 % des droits de vote ou du capital)."
+            "financiers."
         )
     return Section(
         titre="Votre intermédiaire",
@@ -619,10 +629,13 @@ _BASE_REMUNERATION = {
 }
 
 
-# La rémunération d'un cabinet CIF qui n'est pas assureur : la commission est
-# versée par le producteur du produit, pas incluse dans une prime.
+# La rémunération d'un cabinet CIF qui n'est pas assureur : les honoraires
+# sont payés par le client (il n'y a ni souscripteur ni adhérent d'un
+# contrat d'assurance), la commission est versée par le producteur du
+# produit, pas incluse dans une prime.
 _BASE_REMUNERATION_CIF = {
     **_BASE_REMUNERATION,
+    "honoraires": "d'honoraires (rémunération payée directement par le client)",
     "commission": "d'une commission (rémunération versée par le producteur ou le distributeur du produit)",
 }
 
@@ -635,9 +648,8 @@ def _remuneration_tiers_cif(cab: IdentiteCabinet) -> str:
     if cab.conseil_cif_independant is True:
         return _p(
             f"Pour son activité de conseil en investissements financiers, {nom} "
-            "n'accepte ni ne conserve aucune rémunération de tiers : les "
-            "rémunérations de tiers éventuellement reçues à ce titre sont "
-            "reversées intégralement au client dans les meilleurs délais."
+            "ne conserve aucune rémunération de tiers ; celles éventuellement "
+            "reçues sont reversées intégralement au client."
         )
     if cab.conseil_cif_independant is False:
         return _p(

@@ -64,7 +64,7 @@ def test_der_cif_independant(session: SessionSql, utilisateur_dev: Utilisateur) 
     ))
     assert "conseil indépendant" in texte
     assert "conseil non indépendant" not in texte
-    assert "rémunérations de tiers" in texte
+    assert "rémunération de tiers" in texte
     assert "reversées intégralement au client" in texte
 
 
@@ -168,3 +168,106 @@ def test_signature_mail_cif_et_coa(session: SessionSql) -> None:
     assert "La Médiation de l'Assurance" in texte
     assert "Médiateur de l'AMF" in texte
     assert "courtier d'assurance et de conseiller en investissements financiers" in texte
+
+
+# --- Revue finale : fonds, liens, rémunération ----------------------------
+
+
+def test_der_cif_coa_qui_encaisse_ne_se_contredit_pas(
+    session: SessionSql, utilisateur_dev: Utilisateur
+) -> None:
+    """CIF et COA qui encaisse : la garantie financière s'imprime, et la
+    phrase « ni fonds ni instruments financiers » est bornée au conseil."""
+    texte = lisible(_rendre(
+        session, utilisateur_dev, agrement_coa=True, encaisse_des_fonds=True,
+        garantie_financiere_assureur="Garanties Mutuelles",
+        garantie_financiere_numero="GF-12", **CIF,
+    ))
+    assert "Garanties Mutuelles" in texte
+    assert "n'encaisse pas de fonds" not in texte
+    assert (
+        "Au titre de cette activité, il ne détient ni fonds ni instruments "
+        "financiers du client." in texte
+    )
+    assert "Il ne détient ni fonds" not in texte
+
+
+def test_der_independant_reverse_sans_refuser(
+    session: SessionSql, utilisateur_dev: Utilisateur
+) -> None:
+    texte = lisible(_rendre(
+        session, utilisateur_dev, **{**CIF, "conseil_cif_independant": True}
+    ))
+    assert "ne conserve aucune rémunération de tiers" in texte
+    assert "celles éventuellement reçues sont reversées intégralement au client" in texte
+    assert "n'accepte ni" not in texte
+
+
+def test_der_liens_selon_le_statut(session: SessionSql, utilisateur_dev: Utilisateur) -> None:
+    def _liens(**sur) -> str:
+        texte = lisible(_rendre(session, utilisateur_dev, liens_financiers=None, **sur))
+        debut = texte.index("n'entretient pas de relation significative")
+        return texte[debut:texte.index(".", debut + 200) + 1]
+
+    cif_coa = _liens(agrement_coa=True, **CIF)
+    assert "une entreprise d'assurance" in cif_coa
+    assert "un producteur d'instruments financiers" in cif_coa
+    cif_seul = _liens(agrement_coa=False, **CIF)
+    assert "un producteur d'instruments financiers" in cif_seul
+    assert "entreprise d'assurance" not in cif_seul
+    assert "10" not in cif_seul
+    coa_seul = _liens(agrement_cif=False, agrement_coa=True)
+    assert "une entreprise d'assurance" in coa_seul
+    assert "producteur" not in coa_seul
+
+
+def test_der_honoraires_d_un_cif_seul_payes_par_le_client(
+    session: SessionSql, utilisateur_dev: Utilisateur
+) -> None:
+    seul = lisible(_rendre(
+        session, utilisateur_dev, agrement_coa=False,
+        modes_remuneration=["honoraires"], remuneration_precision="1 500 € HT", **CIF,
+    ))
+    assert "rémunération payée directement par le client" in seul
+    assert "souscripteur" not in seul
+    courtier = lisible(_rendre(
+        session, utilisateur_dev, agrement_coa=True,
+        modes_remuneration=["honoraires"], remuneration_precision="1 500 € HT", **CIF,
+    ))
+    assert "payée directement par le souscripteur ou l'adhérent" in courtier
+
+
+def test_cif_seul_independant_a_commission_est_incoherent(session: SessionSql) -> None:
+    from app.services import fiche_cabinet
+
+    cabinet = _cabinet_cif_seul(session)
+    cabinet.conseil_cif_independant = True
+    cabinet.modes_remuneration = ["honoraires", "commission"]
+    cabinet.remuneration_precision = "1 % de l'encours"
+    assert [m.champ for m in fiche_cabinet.manquants(cabinet)] == ["modes_remuneration"]
+    # Honoraires seuls : cohérent.
+    cabinet.modes_remuneration = ["honoraires"]
+    assert fiche_cabinet.manquants(cabinet) == []
+    # Non indépendant, ou CIF et COA : la commission reste possible.
+    cabinet.modes_remuneration = ["commission"]
+    cabinet.conseil_cif_independant = False
+    assert fiche_cabinet.manquants(cabinet) == []
+
+
+def test_le_der_refuse_un_cif_independant_a_commission(session: SessionSql, client) -> None:
+    from tests.factories import make_personne
+
+    cabinet = _cabinet_cif_seul(session)
+    cabinet.conseil_cif_independant = True
+    cabinet.modes_remuneration = ["commission"]
+    session.flush()
+    personne = make_personne(session)
+    reponse = client.post(
+        f"/api/v1/personnes/{personne.id}/documents-reglementaires",
+        json={"type": "der"},
+    )
+    assert reponse.status_code == 409, reponse.text
+    assert reponse.json()["erreur"]["code"] == "cabinet_incomplet"
+    assert [m["champ"] for m in reponse.json()["erreur"]["details"]["manquants"]] == [
+        "modes_remuneration"
+    ]

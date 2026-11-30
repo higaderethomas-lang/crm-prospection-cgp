@@ -193,7 +193,7 @@ class Cabinet(Base):
     # Statut CIF (migration 0005) : conseiller en investissements financiers.
     agrement_cif: Mapped[bool] = mapped_column(
         sa.Boolean, nullable=False, server_default=sa.false(),
-        comment="Le cabinet est CIF. Un CIF ne reçoit jamais de fonds de ses clients.",
+        comment="Le cabinet est CIF. Sans agrément COA, il ne reçoit aucun fonds de ses clients.",
     )
     association_cif: Mapped[str | None] = mapped_column(
         ASSOCIATION_PROFESSIONNELLE, nullable=True,

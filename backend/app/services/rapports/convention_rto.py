@@ -16,8 +16,11 @@ FACULTATIVE : le client n'en a besoin que s'il confie ses ordres au cabinet,
 elle n'est donc pas parmi les documents attendus de l'enveloppe de
 signature.
 
-Le cabinet ne reçoit jamais de fonds du client et n'exécute jamais un ordre :
-il le transmet, tel qu'il l'a reçu, à celui qui l'exécute.
+Au titre de cette activité, le cabinet ne reçoit jamais de fonds du client et
+n'exécute jamais un ordre : il le transmet, tel qu'il l'a reçu, à celui qui
+l'exécute. Un cabinet aussi courtier en assurance peut encaisser des primes
+au titre de l'assurance (lettre de mission, garantie financière) : la
+phrase de l'article 5 est bornée à la RTO.
 """
 
 from dataclasses import dataclass
@@ -190,7 +193,7 @@ def _section_contenu(donnees: Donnees) -> Section:
             "le sens de l'opération : souscription, rachat ou arbitrage ;",
             "l'instrument concerné : la dénomination de l'organisme et son "
             "code d'identification (code ISIN) ;",
-            "la quantité ou montant de l'opération, en nombre de parts ou en "
+            "la quantité ou le montant de l'opération, en nombre de parts ou en "
             "euros ;",
             "le compte ou le contrat sur lequel l'opération s'impute, lorsque "
             "cela est nécessaire à son traitement ;",
@@ -247,8 +250,9 @@ def _section_engagements_conseiller(donnees: Donnees) -> Section:
             "qui vous concernent.",
         ])
         + _p(
-            f"{nom} ne reçoit aucun fonds, effet ou valeur de ses clients, "
-            "et ne détient aucun instrument financier pour leur compte : les "
+            "Au titre de la réception-transmission d'ordres, "
+            f"{nom} ne reçoit aucun fonds, effet ou valeur de ses clients, et "
+            "ne détient aucun instrument financier pour leur compte : les "
             "sommes destinées à vos investissements sont versées "
             "directement par vous à l'établissement qui les reçoit, et le "
             "produit des rachats vous est reversé directement par lui."

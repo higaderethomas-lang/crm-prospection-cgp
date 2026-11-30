@@ -22,6 +22,7 @@ from pydantic import (
 
 from app.schemas.adresses_mail import AdresseMail
 #: La convention de date de l'API vit a un seul endroit.
+from app.schemas.dates import DatetimeZ
 from app.schemas.dates import iso_z as _iso_z
 from app.schemas.texte import SansOctetNul
 from app.services.horloge import aujourdhui_paris
@@ -195,7 +196,7 @@ class ConditionsMissionCif(BaseModel):
     La durée est d'au moins un mois."""
 
     mode_remuneration: Literal["honoraires", "commissions", "mixte"]
-    honoraires_montant: str
+    honoraires_montant: Annotated[str, StringConstraints(max_length=200), SansOctetNul]
     duree_mois: int = Field(gt=0)
     suivi_periodique: bool
 
@@ -223,8 +224,8 @@ ConditionsMissionCifLue = Annotated[
 
 
 class LigneBaremeRto(BaseModel):
-    libelle: str
-    montant: str
+    libelle: Annotated[str, StringConstraints(max_length=200), SansOctetNul]
+    montant: Annotated[str, StringConstraints(max_length=100), SansOctetNul]
 
 
 NomAssureur = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
@@ -273,7 +274,7 @@ class FicheCabinet(BaseModel):
     conditions_mission_cif: ConditionsMissionCifLue = None
     rto_remuneration: RtoRemunerationEnum | None = None
     rto_bareme: list[LigneBaremeRto] = []
-    statuts_modifies_le: datetime | None = None
+    statuts_modifies_le: DatetimeZ | None = None
     evaluation_periodique_souscrite: bool = False
     assureurs_plus_33_pct: list[str] = []
     nom_commercial: str | None = None
@@ -353,7 +354,7 @@ class CabinetPatch(BaseModel):
     # RTO ne sont pas des statuts (ceux-ci passent par PUT /agrements).
     conditions_mission_cif: ConditionsMissionCif | None = None
     rto_remuneration: RtoRemunerationEnum | None = None
-    rto_bareme: list[LigneBaremeRto] | None = None
+    rto_bareme: Annotated[list[LigneBaremeRto], Field(max_length=50)] | None = None
     evaluation_periodique_souscrite: bool | None = None
     assureurs_plus_33_pct: list[NomAssureur] | None = None
     # S'efface, contrairement à `nom` : un cabinet a toujours une raison

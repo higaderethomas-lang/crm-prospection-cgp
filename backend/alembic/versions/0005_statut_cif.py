@@ -33,7 +33,7 @@ def upgrade() -> None:
         op.execute("ALTER TYPE type_document_reglementaire ADD VALUE IF NOT EXISTS 'convention_rto'")
     op.add_column("cabinet", sa.Column(
         "agrement_cif", sa.Boolean(), server_default=sa.false(), nullable=False,
-        comment="Le cabinet est CIF. Un CIF ne reçoit jamais de fonds de ses clients."))
+        comment="Le cabinet est CIF. Sans agrément COA, il ne reçoit aucun fonds de ses clients."))
     op.add_column("cabinet", sa.Column(
         "association_cif", _ASSOCIATION, nullable=True,
         comment="L'association professionnelle agréée du CIF (cncef, cncgp, anacofi, compagnie_cgp_cif, autre)."))

@@ -20,7 +20,7 @@ from typing import Annotated, Any, Literal
 
 import sqlalchemy as sa
 from fastapi import APIRouter, File, Form, Query, Response, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 from sqlalchemy.orm import Session as SessionSql
 
 from app.auth import UtilisateurDep, cabinets_visibles, est_titulaire
@@ -34,8 +34,10 @@ from app.models.organisation import (
     UtilisateurCabinet,
 )
 from app.routers.cabinet import peut_ecrire_fiche as peut_ecrire_cabinet
+from app.schemas.texte import SansOctetNul
 from app.services import depot_fichier, mistral_ocr, stockage_documents
 from app.services.cadre_conseil import CADRE_PAR_DEFAUT, controler_cadre, hors_cadre
+from app.services.fiche_cabinet import CHAMPS_STATUT, refus_statut
 from app.services.conformite_cabinet import lecture, rangement, validation
 from app.services.conformite_cabinet.evaluation import (
     _partenaires,
@@ -80,11 +82,6 @@ _CHAMPS_CABINET = (
     "assureurs_plus_33_pct",
 )
 
-#: Les champs dont le changement date `statuts_modifies_le`.
-_CHAMPS_STATUT = (
-    "agrement_cif", "agrement_coa", "agrement_carte_t", "association",
-    "association_cif", "conseil_cif_independant",
-)
 
 
 class CorpsAgrements(BaseModel):
@@ -92,7 +89,7 @@ class CorpsAgrements(BaseModel):
     # est portée par la structure qui habilite. Le CIF se déclare ici.
     agrement_cif: bool = False
     association_cif: Literal["cncef", "cncgp", "anacofi", "compagnie_cgp_cif", "autre"] | None = None
-    numero_adherent_cif: str | None = None
+    numero_adherent_cif: Annotated[str, StringConstraints(max_length=50), SansOctetNul] | None = None
     conseil_cif_independant: bool | None = None
     agrement_coa: bool
     agrement_carte_t: bool
@@ -208,16 +205,12 @@ def declarer_agrements(
         raise ErreurApi(
             "acces_interdit", "Statuts réservés au titulaire du cabinet.", 403
         )
-    refus: dict[str, str] = {}
+    refus = refus_statut(corps.agrement_cif, corps.agrement_coa, corps.encaisse_des_fonds)
     if corps.agrement_cif:
         if corps.association_cif is None:
             refus["association_cif"] = "requise avec l'agrément CIF"
         if corps.conseil_cif_independant is None:
             refus["conseil_cif_independant"] = "requis avec l'agrément CIF"
-        if corps.encaisse_des_fonds:
-            refus["encaisse_des_fonds"] = "un CIF ne peut pas recevoir de fonds de ses clients"
-    elif not corps.agrement_coa:
-        refus["agrement_cif"] = "au moins un statut principal (CIF ou COA) est requis"
     if corps.agrement_coa:
         if corps.categorie_orias_assurance is None:
             refus["categorie_orias_assurance"] = "requise avec l'agrément COA"
@@ -242,7 +235,7 @@ def declarer_agrements(
         )
     nouveau = corps.model_dump()
     maintenant = datetime.now(timezone.utc)
-    if any(getattr(cabinet, champ) != nouveau[champ] for champ in _CHAMPS_STATUT):
+    if any(getattr(cabinet, champ) != nouveau[champ] for champ in CHAMPS_STATUT):
         cabinet.statuts_modifies_le = maintenant
     for champ, valeur in nouveau.items():
         setattr(cabinet, champ, valeur)

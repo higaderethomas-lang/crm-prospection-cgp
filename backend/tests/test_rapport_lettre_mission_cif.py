@@ -189,3 +189,20 @@ def test_lm_cif_coa_qui_encaisse_ne_se_contredit_pas(
     assert "est habilité à encaisser des fonds" in texte
     assert "au titre de cette activité, le cabinet ne détient" in texte
     assert "et le cabinet ne détient" not in texte
+
+
+def test_lm_cif_coa_qui_encaisse_borne_les_fonds_au_conseil(
+    session: SessionSql, utilisateur_dev: Utilisateur
+) -> None:
+    """CIF et COA qui encaisse : l'encaissement (assurance) et l'absence de
+    fonds (conseil en investissements financiers) se lisent sans se
+    contredire."""
+    texte = lisible(_rendre(
+        session, utilisateur_dev, agrement_coa=True, encaisse_des_fonds=True,
+        garantie_financiere_assureur="Garanties Mutuelles",
+        garantie_financiere_numero="GF-12", **CIF,
+    ))
+    assert "est habilité à encaisser des fonds" in texte
+    assert "Garanties Mutuelles" in texte
+    assert "Pour son activité de conseil en investissements financiers" in texte
+    assert "au titre de cette activité, le cabinet ne détient" in texte
