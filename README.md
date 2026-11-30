@@ -179,7 +179,7 @@ Docker au premier démarrage.
 ## Organisation du code
 
 ```
-backend/    API FastAPI, SQLAlchemy 2, Alembic (migrations 0001 à 0003)
+backend/    API FastAPI, SQLAlchemy 2, Alembic (migrations 0001 à 0005)
   app/routers/    les routes HTTP
   app/services/   la logique métier (bilan, LCB-FT, signature, mails...)
   app/models/     les tables

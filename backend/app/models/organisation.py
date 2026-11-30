@@ -190,7 +190,7 @@ class Cabinet(Base):
     agrements_declares_le: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )
-    # Statut CIF (migration 0004) : conseiller en investissements financiers.
+    # Statut CIF (migration 0005) : conseiller en investissements financiers.
     agrement_cif: Mapped[bool] = mapped_column(
         sa.Boolean, nullable=False, server_default=sa.false(),
         comment="Le cabinet est CIF. Un CIF ne reçoit jamais de fonds de ses clients.",
