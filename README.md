@@ -126,6 +126,22 @@ simplement désactivés.
     statuts, liasse, relevé de placement, tableau d'amortissement) : les
     valeurs lues deviennent des propositions à valider ou refuser. Une partie
     se lit sans IA, par des règles locales (bande MRZ, couche texte des PDF) ;
+  - **contrôle de conformité des pièces client**, sans IA et donc sans clé :
+    chaque pièce déposée est lue par des règles locales (bande MRZ, titre du
+    document, bloc d'adresse, couche texte des PDF), rangée dans sa case si
+    personne ne l'a typée, puis contrôlée : pièce d'identité expirée ou qui
+    expire, face manquante, justificatif de domicile de plus de 3 mois (un
+    an pour une pièce annuelle), pièce au nom d'un tiers, état civil ou
+    adresse qui divergent de la fiche, case qui ne correspond pas. Les
+    verdicts s'affichent sur la fiche (Conformité client, pièces du
+    dossier) ; « Analyser » les recalcule. Au portail du client, une pièce
+    expirée, trop ancienne ou au nom d'un tiers est refusée au dépôt
+    (422 `piece_refusee`) avec la raison et ce qu'il faut envoyer à la
+    place, et seulement quand la lecture est sûre : une photo ou un scan
+    sans texte entre toujours, marqué « contrôle sans conclusion ». Une
+    pièce d'identité à 30 jours de son expiration redevient attendue, et
+    l'avis d'impôt de l'année à l'adresse de la fiche tient lieu de
+    justificatif de domicile ;
   - **lecture des pièces du cabinet** (conformité, « Vérifier par IA »).
 
   Sans clé, rien ne bloque : les gestes IA se disent désactivés et renvoient

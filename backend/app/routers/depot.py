@@ -75,6 +75,7 @@ from app.schemas.depot import (
 )
 from app.services import (
     bilan_foyer,
+    conformite_pieces,
     controle_depot,
     drive_client,
     emails_programmes,
@@ -114,7 +115,9 @@ from app.services.pieces_depot import (
     PIECES,
     PIECES_PAR_ID,
     libelle_affiche,
+    pieces_par_defaut,
 )
+from app.schemas.prospects import ORDRE_DES_ETAPES
 from app.services.adresses_du_cabinet import est_une_adresse_du_cabinet
 from app.services.securite_fichiers import (
     VERDICT_ILLISIBLE,
@@ -196,6 +199,15 @@ _FENETRE_JETON = timedelta(hours=1)
 # du référentiel qui y existent gardent leur valeur, tout le reste entre en
 # `autre`. `type_piece` porte l'id fin, lui.
 _TYPES_CGP_COMMUNS = {"piece_identite", "justificatif_domicile", "avis_imposition"}
+
+# Refus au dépôt sans texte destiné au client : le socle de conformité est
+# censé toujours en fournir un, ce repli existe pour qu'un verdict bâclé
+# n'envoie jamais au client une page vide. Il dit quoi faire, comme tous les
+# messages du portail.
+MESSAGE_REFUS_SANS_TEXTE = (
+    "Ce document ne peut pas être accepté : vérifiez qu'il est complet et "
+    "en cours de validité, puis redéposez-le."
+)
 
 
 # Le refus unique d'une ligne du drive, pièce ou document : un identifiant
@@ -360,6 +372,56 @@ def _pieces_recues(session, lien: LienDepot) -> list[PieceDossier]:
     )
 
 
+def _types_demandes(session: SessionSql, personne: Personne) -> set[str]:
+    """Tout ce qu'on peut avoir demandé à cette personne, au sens LARGE : une
+    pièce de cette liste ne se signale jamais « hors demande ».
+
+    Large à dessein, la doctrine de prudence du portail : le faux négatif
+    vaut mieux qu'un client à qui l'on suggère de retirer une pièce qu'on lui
+    a bel et bien demandée. Deux sources réunies :
+
+    - ce que le portail attend aujourd'hui (choix du CGP, sinon défaut par
+      étape, `pieces_attendues_de`) ;
+    - toutes les pièces du parcours de vente, toutes étapes confondues : la
+      liste ci-dessus se recalcule à la lecture, et un bulletin demandé en
+      R0 ne doit pas devenir une erreur quand l'opportunité se clôt."""
+    demandees = {
+        p.id for p in relances_pieces.pieces_attendues_de(session, personne.id)
+    }
+    demandees |= {
+        p.id
+        for p in pieces_par_defaut(ORDRE_DES_ETAPES[-1], morale=personne.nature == "morale")
+    }
+    return demandees
+
+
+def _hors_demande(piece: PieceDossier, demandees: set[str]) -> str | None:
+    """Le type RECONNU de la pièce, en clair, quand il n'est aucune des
+    pièces demandées au client. Nul sinon.
+
+    « Reconnu » : la lecture déterministe du dépôt (`lecture_json`, posée
+    dans la requête du dépôt), et seulement quand elle se dit SÛRE : la même
+    borne que le classement automatique (`_classer_si_non_typee`) et que
+    `type_inattendu`. Rien de lu, ou lu « probable » : nul, le portail ne
+    dit rien. Le nom du fichier n'entre jamais ici. Le type que le client a
+    lui-même choisi et que la lecture confirme n'est jamais une erreur.
+
+    L'avis d'imposition n'est pas une erreur quand le justificatif de
+    domicile est demandé : il peut en tenir lieu."""
+    lecture = piece.lecture_json or {}
+    reconnu = lecture.get("type_lu")
+    if lecture.get("certitude") != "sure" or reconnu not in PIECES_PAR_ID:
+        return None
+    if reconnu in demandees or lecture.get("type_declare") == reconnu:
+        return None
+    if (
+        reconnu == relances_pieces.ID_AVIS_IMPOSITION
+        and relances_pieces.ID_JUSTIFICATIF_DOMICILE in demandees
+    ):
+        return None
+    return PIECES_PAR_ID[reconnu].libelle
+
+
 def _pieces_attendues(session, personne_id: uuid.UUID) -> list[dict]:
     """Les pièces jamais déposées, dites dans les mots du client.
 
@@ -428,6 +490,7 @@ def ouvrir(jeton: str, requete: Request, session: SessionDep) -> PageDepot:
     verdicts = controle_depot.verdicts_clients_par_piece(
         session, [piece.id for piece in recues]
     )
+    demandees = _types_demandes(session, personne) if personne else set()
     page = PageDepot(
         # Le client doit se reconnaître en une seconde : sans son prénom,
         # il se demande sur quelle page il est tombé.
@@ -443,6 +506,7 @@ def ouvrir(jeton: str, requete: Request, session: SessionDep) -> PageDepot:
                 type_piece=piece.type_piece,
                 deposee_le=piece.televerse_le,
                 verdicts=verdicts.get(piece.id, []),
+                hors_demande=_hors_demande(piece, demandees),
             )
             for piece in recues
         ],
@@ -497,10 +561,12 @@ async def deposer_piece(
     type_piece: str | None = Form(None),
 ) -> ReponseDepotPiece:
     """Le client dépose une pièce. Contrôles dans l'ordre : lien, rate limiting,
-    plafond de pièces, taille bornée, magic bytes, PDF actif, dédup, puis verdicts
-    de conformité (face de carte manquante), puis lecture de la pièce : la
-    règle locale tout de suite, l'OCR après la réponse si une clé Mistral est
-    posée. Ce qui est lu devient des propositions que le conseiller tranche."""
+    plafond de pièces, taille bornée, magic bytes, PDF actif, dédup, puis
+    contrôle de conformité (lecture locale : une pièce périmée ou au nom d'un
+    tiers est refusée en 422 `piece_refusee`, une face de carte manquante est
+    dite), puis lecture de la pièce : la règle locale tout de suite, l'OCR
+    après la réponse si une clé Mistral est posée. Ce qui est lu devient des
+    propositions que le conseiller tranche."""
     _garder(requete)
     lien = _lien_ou_404(session, jeton)
     _compter_requete_jeton(session, lien)
@@ -650,6 +716,29 @@ async def deposer_piece(
         televerse_le=datetime.now(timezone.utc),
     )
 
+    # Contrôle de conformité SYNCHRONE, AVANT tout enregistrement : lecture
+    # déterministe locale (MRZ, couche texte), aucun appel réseau, aucune clé
+    # Mistral, le client attend le temps d'une requête. Un verdict bloquant
+    # refuse la pièce : rien n'est écrit, ni fichier ni ligne, le client
+    # corrige et redépose. La pièce n'est toujours pas dans la session ici :
+    # le refus ne peut RIEN laisser derrière lui. Doctrine de prudence
+    # (services/controle_depot.py) : on ne refuse que sur une lecture sûre,
+    # le doute profite au client.
+    controle = (
+        controle_depot.controler_au_depot(
+            session, piece, contenu, session.get(Personne, lien.personne_id)
+        )
+        if lisible
+        else controle_depot.Controle([], None, a_conclu=False)
+    )
+    if controle.refus is not None:
+        raise ErreurDepot(
+            "piece_refusee",
+            controle.refus.texte_client or MESSAGE_REFUS_SANS_TEXTE,
+            422,
+            verdict=controle.refus.code,
+        )
+
     # Storage AVANT la ligne (même ordre que les pièces du CGP) : un objet sans
     # ligne n'est qu'un déchet silencieux, une ligne sans objet est un dossier qui
     # ment. La panne Storage sort dans la forme plate du portail : la page client
@@ -671,13 +760,22 @@ async def deposer_piece(
         # ligne, elle doit exister. L'index unique partiel tranche donc ici
         # plutôt qu'au commit, même conséquence.
         session.flush()
-        # Illisible dans la borne (`lisible` faux) : aucune relecture en
-        # process, l'abstention s'écrit directement.
+        # `a_conclu` redit au persisteur ce que le contrôle vient
+        # d'apprendre : sans lecture sûre, l'abstention s'écrit, sinon la
+        # fiche l'afficherait « rien à signaler ». Illisible dans la borne
+        # (`lisible` faux) : aucune relecture en process, l'abstention
+        # s'écrit directement.
         if lisible:
-            verdicts = controle_depot.persister_verdicts(session, piece, contenu)
+            verdicts = controle_depot.persister_verdicts(
+                session, piece, contenu, controle.a_conclu
+            )
         else:
-            controle_depot.dire_l_abstention(session, piece)
+            controle_depot.dire_l_abstention(session, piece, [])
             verdicts = []
+        # APRÈS les verdicts, et pas avant : c'est l'analyse qui CLASSE une
+        # pièce déposée sans type choisi. Calculées avant, les relances
+        # jugeraient le dossier sur une pièce encore « autre » : la dernière
+        # requise pourrait arriver sans que la campagne s'éteigne.
         relances_pieces.annuler_si_dossier_complet(session, lien.personne_id)
         # Dossier encore incomplet : la relance automatique laisse au client
         # sept jours après ce qu'il vient d'envoyer.
@@ -2096,8 +2194,26 @@ def analyser_piece(
             409,
         )
 
-    # L'IA PROPOSE des champs, elle ne conclut pas sur la conformité : les
-    # verdicts de la pièce, posés au dépôt, ne bougent pas ici.
+    # La lecture DÉTERMINISTE d'abord : locale, en quelques millisecondes,
+    # elle ne dépend ni de la clé Mistral ni de la santé du fournisseur. Elle
+    # recalcule les verdicts de la pièce (une pièce déposée avant les
+    # contrôles, ou dont la fiche a changé, se relit) et se commite AVANT
+    # l'appel réseau, sinon une panne d'OCR (503 plus bas) emporterait des
+    # verdicts déjà calculés et justes. L'IA reste ce qu'elle est : elle
+    # PROPOSE des champs, elle ne conclut pas sur la conformité.
+    piece_relue = session.get(PieceDossier, piece_id_lu)
+    verdicts_relus = conformite_pieces.analyser_et_controler(
+        session, piece_relue, contenu
+    )
+    # Le recalcul REMPLACE les verdicts de la pièce : sans ce rappel, le
+    # clic « Analyser » sur un document illisible effacerait l'abstention
+    # posée au dépôt et la fiche se remettrait à dire « rien à signaler ».
+    # `lecture_json` nul est ici le mot même du socle : la lecture n'a rien
+    # rendu.
+    if piece_relue.lecture_json is None:
+        controle_depot.dire_l_abstention(session, piece_relue, verdicts_relus)
+    session.commit()
+
     if type_analyse in mistral_ocr.TYPES_VERS_UNE_LIGNE:
         # Relevé de placement : la lecture rend une LIGNE de
         # tableau, pas des champs. Déterministe seul : pas de clé à

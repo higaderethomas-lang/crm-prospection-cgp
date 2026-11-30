@@ -56,7 +56,11 @@ le reste fonctionne ; les routes de l'IA répondent alors 409
 client (`app/services/lecture_pieces/`, propositions dans
 `app/routers/depot.py`) et les pièces de conformité du cabinet. Une seule
 porte d'envoi (`app/services/ia/`), plafond de coût par cabinet et par jour,
-journal `appel_ia`, consommation estimée dans Réglages.
+journal `appel_ia`, consommation estimée dans Réglages. Les verdicts de conformité des pièces client, eux, ne
+demandent aucune clé : lecture locale (`app/services/lecture_pieces/`,
+`lire_piece`, conservée dans `piece_dossier.lecture_json`), règles
+(`app/services/conformite_pieces.py`), refus au dépôt public
+(`app/services/controle_depot.py`).
 
 Tâches périodiques (à poser en cron si besoin) : `python -m app.envoyer_emails`
 (mails programmés), `python -m app.relire_agendas`, `python -m

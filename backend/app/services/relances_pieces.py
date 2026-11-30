@@ -33,7 +33,7 @@ boîte partagée) : il dit que des pièces sont attendues et porte le lien.
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session as SessionSql
@@ -42,7 +42,7 @@ from app.models.crm import FichePatrimoniale, Opportunite, Personne
 from app.models.emails import EmailProgramme
 from app.models.organisation import Utilisateur
 from app.models.reglementaire import PieceDossier
-from app.services import cadence_relance
+from app.services import cadence_relance, conformite_pieces
 from app.services import templates_mails
 from app.services.mails_rdv import (
     MARQUEUR_LIEN_DEPOT,
@@ -50,12 +50,13 @@ from app.services.mails_rdv import (
     nom_complet,
 )
 from app.services.pieces_depot import (
+    ID_PIECE_IDENTITE,
     PIECES_PAR_ID,
     PieceReferentiel,
     pieces_par_defaut,
     situation_salariee,
 )
-from app.services.horloge import FUSEAU_PARIS
+from app.services.horloge import FUSEAU_PARIS, aujourdhui_paris
 
 ID_AVIS_IMPOSITION = "avis_imposition"
 ID_JUSTIFICATIF_DOMICILE = "justificatif_domicile"
@@ -85,22 +86,60 @@ CORPS_RELANCE = (
 
 
 def _types_deposes(
-    session: SessionSql, personne_ids: Sequence[uuid.UUID]
+    session: SessionSql, personne_ids: Sequence[uuid.UUID], au: date | None = None
 ) -> dict[uuid.UUID, set[str]]:
     """Les `type_piece` tenus pour déposés par personne. Définition UNIQUE du
     « déposé » : une pièce non supprimée portant le `type_piece`, quelle que
-    soit son origine, éteint la demande."""
+    soit son origine, éteint la demande. Deux exceptions, lues sur les
+    lectures des pièces (`piece_dossier.lecture_json`) :
+
+    - l'avis d'impôt de l'année à l'adresse de la fiche tient lieu de
+      justificatif de domicile (`conformite_pieces.avis_tient_lieu_de_domicile`) ;
+    - la pièce d'identité la plus récente qui expire dans 30 jours ou moins
+      ne tient plus (`conformite_pieces.identite_a_renouveler`) : elle
+      redevient attendue au portail, et la relance la redemande.
+
+    Limite connue : « la plus récente » est la dernière pièce typée
+    `piece_identite` arrivée, quelle que soit la face. Plafond : un recto non
+    lu déposé après un verso qui expire éteint l'attente ; deux faces
+    déposées dans la même transaction se départagent par identifiant.
+    Évolution possible : regrouper les faces d'un même dépôt.
+
+    `au` : le jour de Paris des comparaisons, aujourd'hui par défaut."""
     deposes: dict[uuid.UUID, set[str]] = {pid: set() for pid in personne_ids}
     if not deposes:
         return deposes
-    for pid, type_piece in session.execute(
-        sa.select(PieceDossier.personne_id, PieceDossier.type_piece).where(
+    jour = au or aujourdhui_paris()
+    # Les plus récentes d'abord : la première pièce d'identité vue par
+    # personne est la dernière arrivée, la seule qui compte.
+    identite_vue: set[uuid.UUID] = set()
+    for pid, type_piece, lecture, code_postal, nature in session.execute(
+        sa.select(
+            PieceDossier.personne_id,
+            PieceDossier.type_piece,
+            PieceDossier.lecture_json,
+            Personne.code_postal,
+            Personne.nature,
+        )
+        .join(Personne, Personne.id == PieceDossier.personne_id)
+        .where(
             PieceDossier.personne_id.in_(list(deposes)),
             PieceDossier.supprime_le.is_(None),
             PieceDossier.type_piece.is_not(None),
         )
+        .order_by(PieceDossier.televerse_le.desc(), PieceDossier.id.desc())
     ):
+        if type_piece == ID_PIECE_IDENTITE:
+            if pid in identite_vue:
+                continue
+            identite_vue.add(pid)
+            if conformite_pieces.identite_a_renouveler(lecture, jour):
+                continue
         deposes[pid].add(type_piece)
+        if type_piece == ID_AVIS_IMPOSITION and conformite_pieces.avis_tient_lieu_de_domicile(
+            lecture, code_postal, nature, jour
+        ):
+            deposes[pid].add(ID_JUSTIFICATIF_DOMICILE)
     return deposes
 
 

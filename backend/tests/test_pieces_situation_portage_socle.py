@@ -1,23 +1,41 @@
 """Pièces attendues selon la situation du client : défaut selon le statut
-professionnel et la nature de la personne. Roster fictif : Pascal LAMBERT,
+professionnel et la nature de la personne, avis d'impôt tenant lieu de
+justificatif de domicile, pièce d'identité qui expire. Roster fictif : Pascal LAMBERT,
 Jacques BOYER, Hervé MARCHAND, Serge
 CLEMENT, Bellerive Gestion (société)."""
 
-from datetime import timedelta
+import uuid
+from datetime import date, datetime, timedelta, timezone
 
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session as SessionSql
 
 from app.models.emails import EmailProgramme
-from app.services import emails_programmes, relances_pieces
+from app.models.reglementaire import PieceDossier
+from app.services import conformite_pieces, emails_programmes, relances_pieces
 from app.services.horloge import aujourdhui_paris
+from app.services.lecture_pieces import _code_postal_de, _emission_de_l_avis
 from app.services.pieces_depot import situation_salariee
 from tests.factories import (
     make_fiche_patrimoniale,
+    make_personne,
     make_prospect_avec_opportunite,
     make_rendez_vous,
 )
+
+
+def _piece(session, personne, type_piece, lecture=None, televerse_le=None) -> PieceDossier:
+    piece = PieceDossier(
+        personne_id=personne.id, type="autre", type_piece=type_piece,
+        nom_fichier=f"{type_piece}.pdf", chemin_stockage=f"pieces/{uuid.uuid4()}.pdf",
+        taille_octets=10, mime="application/pdf", lecture_json=lecture,
+    )
+    if televerse_le is not None:
+        piece.televerse_le = televerse_le
+    session.add(piece)
+    session.flush()
+    return piece
 
 
 def _attendues(session, personne) -> list[str]:
@@ -114,3 +132,75 @@ def test_le_mail_r0_d_un_retraite_ne_demande_pas_de_fiche_de_paie(session: Sessi
 
 
 
+
+
+# --- Avis d'impôt tenant lieu de justificatif de domicile ------------------
+
+
+def test_avis_de_l_annee_au_meme_code_postal_tient_lieu_de_justificatif(session: SessionSql):
+    jour = aujourdhui_paris()
+    meme = make_personne(session, nom="LAMBERT", prenom="Pascal", statut="client")
+    ailleurs = make_personne(session, nom="BOYER", prenom="Jacques", statut="client")
+    for personne in (meme, ailleurs):
+        personne.code_postal = "69002"
+    lecture = {"code_postal": "69002", "date_document": (jour - timedelta(days=100)).isoformat()}
+    _piece(session, meme, "avis_imposition", lecture)
+    _piece(session, ailleurs, "avis_imposition", {**lecture, "code_postal": "75008"})
+
+    assert "justificatif_domicile" not in _attendues(session, meme)
+    assert "justificatif_domicile" in _attendues(session, ailleurs)
+
+
+def test_avis_trop_vieux_ou_societe_ne_tient_lieu_de_rien():
+    jour = date(2026, 11, 7)
+    lecture = {"code_postal": "69002", "date_document": "2025-11-07"}
+    assert conformite_pieces.avis_tient_lieu_de_domicile(lecture, "69002", "physique", jour)
+    assert not conformite_pieces.avis_tient_lieu_de_domicile(lecture, "69002", "morale", jour)
+    # Plus d'un an : ce n'est plus l'avis de l'année.
+    assert not conformite_pieces.avis_tient_lieu_de_domicile(
+        {**lecture, "date_document": "2025-11-06"}, "69002", "physique", jour
+    )
+    assert not conformite_pieces.avis_tient_lieu_de_domicile(lecture, None, "physique", jour)
+    assert not conformite_pieces.avis_tient_lieu_de_domicile(None, "69002", "physique", jour)
+
+
+def test_la_lecture_de_l_avis_porte_code_postal_et_emission():
+    assert _code_postal_de("12 place Bellecour 69002 LYON") == "69002"
+    assert _code_postal_de("12 place Bellecour") is None
+    assert _emission_de_l_avis("2025-08-01", 2024) == date(2025, 8, 1)
+    # Sans date d'établissement lue : jamais avant le 1er janvier N+1.
+    assert _emission_de_l_avis(None, 2024) == date(2025, 1, 1)
+    assert _emission_de_l_avis(None, None) is None
+
+
+# --- Pièce d'identité qui expire --------------------------------------------
+
+
+def test_cni_qui_expire_dans_20_jours_est_attendue_au_portail(session: SessionSql):
+    """À 30 jours de son expiration, la pièce d'identité redevient
+    attendue ; une pièce plus récente l'éteint, même non lue."""
+    jour = aujourdhui_paris()
+    expire = make_personne(session, nom="LAMBERT", prenom="Pascal", statut="client")
+    lointaine = make_personne(session, nom="BOYER", prenom="Jacques", statut="client")
+    renouvelee = make_personne(session, nom="MARCHAND", prenom="Hervé", statut="client")
+    avant = datetime.now(timezone.utc) - timedelta(days=400)
+    proche = {"date_expiration": (jour + timedelta(days=20)).isoformat()}
+    _piece(session, expire, "piece_identite", proche, avant)
+    _piece(session, lointaine, "piece_identite",
+           {"date_expiration": (jour + timedelta(days=60)).isoformat()}, avant)
+    _piece(session, renouvelee, "piece_identite", proche, avant)
+    _piece(session, renouvelee, "piece_identite", None, avant + timedelta(days=300))
+
+    assert "piece_identite" in _attendues(session, expire)
+    assert "piece_identite" not in _attendues(session, lointaine)
+    assert "piece_identite" not in _attendues(session, renouvelee)
+
+
+def test_une_cni_expiree_de_longue_date_est_attendue(session: SessionSql):
+    jour = aujourdhui_paris()
+    personne = make_personne(session, nom="CLEMENT", prenom="Serge", statut="client")
+    _piece(session, personne, "piece_identite",
+           {"date_expiration": (jour - timedelta(days=400)).isoformat()},
+           datetime.now(timezone.utc) - timedelta(days=2000))
+
+    assert "piece_identite" in _attendues(session, personne)

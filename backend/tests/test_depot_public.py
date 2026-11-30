@@ -917,3 +917,89 @@ class TestSuppressionParLeClient:
         assert "objet Storage resté en place" in caplog.text
 
 
+
+
+class TestPieceHorsDemande:
+    """Une pièce reconnue comme n'étant AUCUNE des pièces demandées se
+    signale au client sur sa ligne (`hors_demande`), pour qu'il la retire
+    s'il s'est trompé de fichier. Prudence : seule une lecture SÛRE parle."""
+
+    def _reconnue(
+        self, session, piece_id: str, type_lu: str, certitude="sure", type_declare=None,
+    ):
+        piece = session.get(PieceDossier, uuid.UUID(piece_id))
+        piece.lecture_json = {
+            "source": "texte", "type_lu": type_lu, "certitude": certitude,
+        } | ({"type_declare": type_declare} if type_declare else {})
+        piece.type_piece = type_lu
+        session.flush()
+
+    def _hors_demande(self, client, jeton) -> str | None:
+        return client.get(f"/api/v1/depot/{jeton}").json()["pieces_recues"][0][
+            "hors_demande"
+        ]
+
+    def test_le_type_choisi_par_le_client_n_est_jamais_une_erreur(
+        self, client_anonyme: TestClient, session: SessionSql, stockage
+    ) -> None:
+        _, _, jeton = _lien(session)
+        assert _deposer(client_anonyme, jeton).status_code == 201
+        self._reconnue(
+            session, _id_recue(client_anonyme, jeton), "kbis", type_declare="kbis"
+        )
+        assert self._hors_demande(client_anonyme, jeton) is None
+
+    def test_une_piece_du_parcours_de_vente_n_est_jamais_une_erreur(
+        self, client_anonyme: TestClient, session: SessionSql, stockage
+    ) -> None:
+        """La liste attendue se recalcule ; un bulletin demandé en R0 ne
+        devient pas une erreur après coup."""
+        _, _, jeton = _lien(session)
+        assert _deposer(client_anonyme, jeton).status_code == 201
+        self._reconnue(session, _id_recue(client_anonyme, jeton), "bulletin_salaire")
+        assert self._hors_demande(client_anonyme, jeton) is None
+
+    def test_une_lecture_probable_ne_dit_rien(
+        self, client_anonyme: TestClient, session: SessionSql, stockage
+    ) -> None:
+        _, _, jeton = _lien(session)
+        assert _deposer(client_anonyme, jeton).status_code == 201
+        self._reconnue(
+            session, _id_recue(client_anonyme, jeton), "kbis", certitude="probable"
+        )
+        assert self._hors_demande(client_anonyme, jeton) is None
+
+    def test_une_lecture_sans_certitude_ne_dit_rien(
+        self, client_anonyme: TestClient, session: SessionSql, stockage
+    ) -> None:
+        """Clé absente : silence."""
+        _, _, jeton = _lien(session)
+        assert _deposer(client_anonyme, jeton).status_code == 201
+        piece = session.get(PieceDossier, uuid.UUID(_id_recue(client_anonyme, jeton)))
+        piece.lecture_json = {"source": "texte", "type_lu": "kbis"}
+        session.flush()
+        assert self._hors_demande(client_anonyme, jeton) is None
+
+    def test_une_piece_reconnue_hors_demande_se_signale(
+        self, client_anonyme: TestClient, session: SessionSql, stockage
+    ) -> None:
+        _, _, jeton = _lien(session)
+        assert _deposer(client_anonyme, jeton).status_code == 201
+        piece_id = _id_recue(client_anonyme, jeton)
+        self._reconnue(session, piece_id, "kbis")
+
+        recue = client_anonyme.get(f"/api/v1/depot/{jeton}").json()["pieces_recues"][0]
+
+        assert recue["id"] == piece_id
+        assert recue["hors_demande"] == "Extrait Kbis / RCS"
+
+    def test_une_piece_demandee_ne_se_signale_pas(
+        self, client_anonyme: TestClient, session: SessionSql, stockage
+    ) -> None:
+        _, _, jeton = _lien(session)
+        assert _deposer(client_anonyme, jeton).status_code == 201
+        self._reconnue(session, _id_recue(client_anonyme, jeton), "rib")
+
+        recue = client_anonyme.get(f"/api/v1/depot/{jeton}").json()["pieces_recues"][0]
+
+        assert recue["hors_demande"] is None
