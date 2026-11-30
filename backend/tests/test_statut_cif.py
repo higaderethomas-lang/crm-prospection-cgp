@@ -129,7 +129,7 @@ def test_patch_conditions_mission_et_rto(session, client):
         assert r.status_code == 200, r.text
         session.refresh(cabinet)
         assert cabinet.conditions_mission_cif["duree_mois"] == 12
-        assert cabinet.rto_remuneration == "honoraires"
+        assert cabinet.rto_remuneration == corps["rto_remuneration"]
         assert cabinet.rto_bareme == [{"libelle": "Ordre", "montant": "50"}]
         assert r.json()["rto_bareme"] == [{"libelle": "Ordre", "montant": "50"}]
         corps = {**corps, "rto_remuneration": "aucune"}
