@@ -38,6 +38,7 @@ from typing import Protocol
 LIBELLES_DOCUMENT = {
     "der": "Document d'entrée en relation (DER)",
     "lettre_mission": "Lettre de mission",
+    "convention_rto": "Convention de réception-transmission d'ordres",
     "rapport_lcb_ft": "Contrôle LCB-FT client",
     "bilan_patrimonial": "Bilan patrimonial",
 }

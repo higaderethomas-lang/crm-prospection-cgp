@@ -45,8 +45,8 @@ from app.services import (
 from app.services import horloge
 from app.services.personnes import nom_affichage_py, personne_du_perimetre, restreindre_au_perimetre
 from app.services.rapports import (
-    bilan, der, donnees_bilan, donnees_der, donnees_lcb_ft, donnees_lettre_mission,
-    formats, lettre_mission, rapport_lcb_ft,
+    bilan, convention_rto, der, donnees_bilan, donnees_convention_rto, donnees_der,
+    donnees_lcb_ft, donnees_lettre_mission, formats, lettre_mission, rapport_lcb_ft,
 )
 from app.services.reglementaire import (
     creer_document_genere,
@@ -266,6 +266,7 @@ def _der_compose(
 
 
 TYPE_LETTRE_MISSION = "lettre_mission"
+TYPE_CONVENTION_RTO = "convention_rto"
 TYPE_RAPPORT_LCB_FT = "rapport_lcb_ft"
 
 # DEUX DOCUMENTS DE PLUS SORTENT DU CHEMIN DES GABARITS : la
@@ -285,6 +286,20 @@ def _lettre_mission_compose(
     exiger_fiche_cabinet_complete(session, personne)
     return lettre_mission.construire_html(
         donnees_lettre_mission.rassembler(session, utilisateur, personne)
+    )
+
+
+def _convention_rto_compose(
+    session: SessionSql, utilisateur: Utilisateur, personne_id: uuid.UUID
+) -> str:
+    """La convention de réception-transmission d'ordres. Réservée aux
+    cabinets CIF (422 `statut_cif_requis`, avant tout), puis même garde de
+    complétude que la lettre de mission."""
+    personne = personne_du_perimetre(session, utilisateur, personne_id)
+    donnees_convention_rto.exiger_statut_cif(session, personne)
+    exiger_fiche_cabinet_complete(session, personne)
+    return convention_rto.construire_html(
+        donnees_convention_rto.rassembler(session, utilisateur, personne)
     )
 
 
@@ -314,6 +329,7 @@ DOCUMENTS_COMPOSES: dict[str, DocumentCompose] = {
     TYPE_BILAN: DocumentCompose(lambda s, u, p: _bilan_compose(s, u, p)),
     TYPE_DER: DocumentCompose(lambda s, u, p: _der_compose(s, u, p)),
     TYPE_LETTRE_MISSION: DocumentCompose(lambda s, u, p: _lettre_mission_compose(s, u, p)),
+    TYPE_CONVENTION_RTO: DocumentCompose(lambda s, u, p: _convention_rto_compose(s, u, p)),
     TYPE_RAPPORT_LCB_FT: DocumentCompose(lambda s, u, p: _rapport_lcb_ft_compose(s, u, p)),
 }
 TYPES_COMPOSES = tuple(DOCUMENTS_COMPOSES)

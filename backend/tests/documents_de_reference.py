@@ -1,5 +1,5 @@
 """Un exemplaire nourri de chaque document que le cabinet produit : DER,
-lettre de mission, bilan patrimonial et rapport LCB-FT du client.
+lettre de mission, convention RTO, bilan patrimonial et rapport LCB-FT du client.
 
 Ce module ne teste rien : il construit. Deux usages, et c'est pour les servir
 tous les deux qu'il existe plutôt que d'être recopié dans chacun.
@@ -44,6 +44,15 @@ def html_lettre_mission(session: SessionSql, utilisateur) -> str:
     return _rendre(session, utilisateur)
 
 
+def html_convention_rto(session: SessionSql, utilisateur) -> str:
+    """Le cas dense : cabinet CIF rémunéré par honoraires, barème en annexe."""
+    from tests.test_rapport_convention_rto import BAREME, _rendre
+
+    return _rendre(
+        session, utilisateur, rto_remuneration="honoraires", rto_bareme=BAREME
+    )
+
+
 def html_lcb_ft_client(session: SessionSql, utilisateur) -> str:
     """Un contrôle client figé : les réponses s'impriment, pas les manques."""
     from tests.factories import make_fiche_patrimoniale, make_personne
@@ -74,5 +83,6 @@ SUR_UTILISATEUR = {
     "bilan": html_bilan,
     "der": html_der,
     "lettre-mission": html_lettre_mission,
+    "convention-rto": html_convention_rto,
     "lcb-ft-client": html_lcb_ft_client,
 }

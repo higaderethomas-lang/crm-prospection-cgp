@@ -49,7 +49,7 @@ from app.services.horloge import date_paris
 # personne qui l'a généré, le conjoint n'a pas le bilan du foyer sur son
 # propre lien tant qu'on n'a pas tranché ce partage.
 TYPES_DOCUMENTS_DU_CLIENT = frozenset(
-    {"der", "lettre_mission", "bilan_patrimonial"}
+    {"der", "lettre_mission", "convention_rto", "bilan_patrimonial"}
 )
 
 # Les STATUTS qui descendent, en liste blanche eux aussi : un
@@ -201,6 +201,7 @@ def _documents(session: SessionSql, personne_id: uuid.UUID) -> list[_Departageab
 LIBELLES_DOCUMENTS = {
     "der": "Document d'entrée en relation",
     "lettre_mission": "Lettre de mission",
+    "convention_rto": "Convention de réception-transmission d'ordres",
     "bilan_patrimonial": "Bilan patrimonial",
 }
 
