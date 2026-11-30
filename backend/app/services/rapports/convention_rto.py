@@ -4,7 +4,7 @@
 Un conseiller en investissements financiers peut, à titre accessoire de son
 conseil, recevoir et transmettre les ordres de ses clients sur des parts ou
 actions d'organismes de placement collectif (OPC) pour lesquels il a fourni
-un conseil (article L. 541-1 du Code monétaire et financier ; Règlement
+un conseil (article L. 541-1, II, du Code monétaire et financier ; Règlement
 général de l'AMF, articles 325-13 et suivants). La convention fixe les
 conditions de cette prestation ; le client la contresigne.
 
@@ -136,7 +136,7 @@ def _section_objet(donnees: Donnees) -> Section:
         _p(
             f"Vous confiez à {nom}, conseiller en investissements financiers, "
             "le service de réception et transmission d'ordres, au sens de "
-            "l'article L. 541-1 du Code monétaire et financier (I, 2°) et des "
+            "l'article L. 541-1, II, du Code monétaire et financier et des "
             "articles 325-13 et suivants du Règlement général de l'AMF."
         )
         + _p(
@@ -482,7 +482,7 @@ def _couverture(donnees: Donnees) -> str:
         meta_html=f"{_t(ligne)}<br />{_t(donnees.cabinet.nom_usage)}",
         pied=(
             "Convention de réception et transmission d'ordres, article "
-            "L. 541-1 du Code monétaire et financier"
+            "L. 541-1, II, du Code monétaire et financier"
         ),
     )
 

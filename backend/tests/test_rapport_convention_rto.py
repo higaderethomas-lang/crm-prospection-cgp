@@ -47,7 +47,8 @@ def test_rto_cabinet_cif(session: SessionSql, utilisateur_dev: Utilisateur) -> N
     assert "Convention de réception-transmission d'ordres" in texte
     assert "Henri BERTIN" in texte
     assert "réception et transmission d'ordres" in texte
-    assert "L. 541-1" in texte
+    assert "L. 541-1, II" in texte
+    assert "I, 2°" not in texte
     assert "parts ou actions d'organismes de placement collectif" in texte
     # Le contenu d'un ordre.
     for element in ("identité du client", "sens de l'opération", "instrument",
